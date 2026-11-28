@@ -35,6 +35,7 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
     private readonly Func<Activity> _getActivity;
     private readonly Handler _mainHandler = new(Looper.MainLooper!);
     private readonly object _sttLock = new();
+    private readonly object _decodeLock = new();
     private readonly SemaphoreSlim _recognizerInitGate = new(1, 1);
 
     private TextToSpeech? _tts;
@@ -45,6 +46,7 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
     private OfflineRecognizer? _recognizer;
     private CancellationTokenSource? _recordCts;
     private volatile bool _stopRequested;
+    private volatile bool _disposed;
     private long _stopDrainUntilTick;
     private bool _sttCancelled;
 
@@ -171,11 +173,22 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
         }
 
         using var cancelReg = ct.Register(CancelListening);
+        using var liveCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
-        float[] audioData;
+        var samples = new List<float>(SampleRate * 8);
+        var samplesLock = new object();
+        string? lastPreviewText = null;
+
+        var recordTask = Task.Run(
+            () => RecordPcmSamples(samples, samplesLock, autoStopOnSilence, recordCts.Token),
+            CancellationToken.None);
+        var liveTask = Task.Run(
+            () => RunLivePreviewLoopAsync(samples, samplesLock, modelPrepTask, text => lastPreviewText = text, liveCts.Token),
+            CancellationToken.None);
+
         try
         {
-            audioData = await Task.Run(() => RecordPcmSamples(autoStopOnSilence, recordCts.Token), CancellationToken.None);
+            await recordTask;
         }
         catch (Exception ex)
         {
@@ -184,6 +197,7 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
         }
         finally
         {
+            liveCts.Cancel();
             lock (_sttLock)
             {
                 IsListening = false;
@@ -191,7 +205,14 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
                     _recordCts = null;
             }
             recordCts.Dispose();
+            try { await liveTask; } catch { }
             InputLevelChanged?.Invoke(this, 0);
+        }
+
+        float[] audioData;
+        lock (samplesLock)
+        {
+            audioData = samples.ToArray();
         }
 
         bool cancelled;
@@ -206,7 +227,19 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
             if (recognizer == null || ct.IsCancellationRequested)
                 return null;
 
-            var text = await Task.Run(() => DecodeAudio(recognizer, audioData), ct);
+            var text = await Task.Run(() =>
+            {
+                lock (_decodeLock)
+                {
+                    if (_disposed || _recognizer == null)
+                        return null;
+                    return DecodeAudio(recognizer, audioData, padSeconds: 0.25f);
+                }
+            }, ct);
+
+            if (string.IsNullOrWhiteSpace(text) && !string.IsNullOrWhiteSpace(lastPreviewText))
+                text = lastPreviewText;
+
             if (!string.IsNullOrEmpty(text))
                 PartialSpeechRecognized?.Invoke(this, text);
             return text;
@@ -220,6 +253,81 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
             SpeechError?.Invoke(this, $"离线识别失败：{ex.Message}");
             return null;
         }
+    }
+
+    private async Task RunLivePreviewLoopAsync(
+        List<float> samples,
+        object samplesLock,
+        Task<OfflineRecognizer?> modelPrepTask,
+        Action<string> onPreviewUpdated,
+        CancellationToken liveToken)
+    {
+        const int maxPreviewSamples = SampleRate * 20;
+        var lastDecodedCount = 0;
+        var lastPreview = "";
+        var intervalMs = 380;
+        var sw = new global::System.Diagnostics.Stopwatch();
+
+        try
+        {
+            while (!liveToken.IsCancellationRequested)
+            {
+                await Task.Delay(intervalMs, liveToken);
+
+                if (!modelPrepTask.IsCompletedSuccessfully || modelPrepTask.Result is not { } recognizer)
+                    continue;
+
+                bool stillListening;
+                lock (_sttLock) { stillListening = !_sttCancelled && IsListening; }
+                if (!stillListening)
+                    break;
+
+                float[]? snapshot = null;
+                lock (samplesLock)
+                {
+                    var currentCount = samples.Count;
+                    if (currentCount >= SampleRate * 4 / 10 &&
+                        currentCount - lastDecodedCount >= SampleRate * 3 / 10)
+                    {
+                        var startIdx = currentCount > maxPreviewSamples ? currentCount - maxPreviewSamples : 0;
+                        var len = currentCount - startIdx;
+                        snapshot = new float[len];
+                        samples.CopyTo(startIdx, snapshot, 0, len);
+                        lastDecodedCount = currentCount;
+                    }
+                }
+
+                if (snapshot == null || !HasEffectiveSpeech(snapshot))
+                    continue;
+
+                sw.Restart();
+                string? preview;
+                lock (_decodeLock)
+                {
+                    if (_disposed || _recognizer == null || liveToken.IsCancellationRequested)
+                        break;
+                    preview = DecodeAudio(recognizer, snapshot, padSeconds: 0.15f);
+                }
+                sw.Stop();
+                intervalMs = Math.Clamp((int)sw.ElapsedMilliseconds + 250, 380, 900);
+
+                if (liveToken.IsCancellationRequested)
+                    break;
+
+                lock (_sttLock) { stillListening = !_sttCancelled && IsListening; }
+                if (!stillListening)
+                    break;
+
+                if (!string.IsNullOrWhiteSpace(preview) && !string.Equals(preview, lastPreview, StringComparison.Ordinal))
+                {
+                    lastPreview = preview;
+                    onPreviewUpdated(preview);
+                    PartialSpeechRecognized?.Invoke(this, preview);
+                }
+            }
+        }
+        catch (global::System.OperationCanceledException) { }
+        catch { }
     }
 
     public void StopListening()
@@ -273,7 +381,11 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
             bufferBytes);
     }
 
-    private float[] RecordPcmSamples(bool autoStopOnSilence, CancellationToken token)
+    private void RecordPcmSamples(
+        List<float> samples,
+        object samplesLock,
+        bool autoStopOnSilence,
+        CancellationToken token)
     {
         var minBufBytes = AudioRecord.GetMinBufferSize(
             SampleRate,
@@ -284,7 +396,7 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
         // 用较小读取步长（约 40ms），既能实时推送波形又能缩短松手响应
         var shortLen = Math.Max(640, Math.Min(bufBytes / 2, 1024));
         var shortBuf = new short[shortLen];
-        var samples = new List<float>(SampleRate * 8);
+        var floatBuf = new float[shortLen];
 
         AudioRecord? recorder = null;
         try
@@ -317,8 +429,14 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
                 for (int i = 0; i < read; i++)
                 {
                     float f = shortBuf[i] / 32768f;
-                    samples.Add(f);
+                    floatBuf[i] = f;
                     sumSq += f * f;
+                }
+
+                lock (samplesLock)
+                {
+                    for (int i = 0; i < read; i++)
+                        samples.Add(floatBuf[i]);
                 }
 
                 var rms = Math.Sqrt(sumSq / read);
@@ -353,8 +471,6 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
                 recorder.Dispose();
             }
         }
-
-        return samples.ToArray();
     }
 
     private async Task<OfflineRecognizer?> EnsureRecognizerAsync(bool notifyStatus, CancellationToken ct)
@@ -424,7 +540,7 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
         return peak >= 0.008f || rms >= 0.0025;
     }
 
-    private static float[] PreprocessSamples(float[] raw)
+    private static float[] PreprocessSamples(float[] raw, float padSeconds = 0.25f)
     {
         if (raw.Length == 0) return raw;
 
@@ -443,8 +559,8 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
         // 2. 自动增益归一化（针对手机远程拾音声音偏小问题，最高 10 倍增益）
         float gain = peak > 0.002f ? Math.Clamp(0.75f / peak, 1.0f, 10.0f) : 1.0f;
 
-        // 3. 前后各补 0.25 秒静音（4000 samples），帮助 Paraformer 稳定捕捉首尾音节
-        const int pad = SampleRate / 4;
+        // 3. 前后补静音，帮助 Paraformer 稳定捕捉首尾音节
+        int pad = Math.Max(0, (int)(SampleRate * padSeconds));
         var output = new float[raw.Length + pad * 2];
         for (int i = 0; i < raw.Length; i++)
         {
@@ -454,9 +570,9 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
         return output;
     }
 
-    private static string? DecodeAudio(OfflineRecognizer recognizer, float[] samples)
+    private static string? DecodeAudio(OfflineRecognizer recognizer, float[] samples, float padSeconds = 0.25f)
     {
-        var processed = PreprocessSamples(samples);
+        var processed = PreprocessSamples(samples, padSeconds);
         using var stream = recognizer.CreateStream();
         stream.AcceptWaveform(SampleRate, processed);
         recognizer.Decode(stream);
@@ -504,6 +620,7 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         StopSpeaking();
         CancelListening();
         _mainHandler.Post(() =>
@@ -511,8 +628,11 @@ public sealed class AndroidAiVoiceService : IAiVoiceService, IDisposable
             try { _tts?.Shutdown(); } catch { }
             _tts = null;
         });
-        try { _recognizer?.Dispose(); } catch { }
-        _recognizer = null;
+        lock (_decodeLock)
+        {
+            try { _recognizer?.Dispose(); } catch { }
+            _recognizer = null;
+        }
         _recognizerInitGate.Dispose();
     }
 

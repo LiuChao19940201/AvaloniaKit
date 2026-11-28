@@ -128,25 +128,20 @@
                     <Button Background="Transparent" BorderThickness="0" Width="38" Height="38" Padding="0"
                             Command="{Binding ToggleAutoSpeakCommand}"
                             ToolTip.Tip="自动语音播报开关">
-                        <Panel>
-                            <Viewbox Width="21" Height="21">
-                                <Canvas Width="24" Height="24">
-                                    <Path Data="M11 5L6 9H2V15H6L11 19V5Z"
-                                          Stroke="#1E2025" StrokeThickness="1.7" StrokeJoin="Round" Fill="Transparent" />
-                                    <Path Data="M15.54 8.46C16.48 9.4 17 10.67 17 12C17 13.33 16.48 14.6 15.54 15.54"
-                                          Stroke="#1E2025" StrokeThickness="1.7" StrokeLineCap="Round" Fill="Transparent" />
-                                    <Path Data="M18.36 5.64C20.05 7.33 21 9.61 21 12C21 14.39 20.05 16.67 18.36 18.36"
-                                          Stroke="#1E2025" StrokeThickness="1.7" StrokeLineCap="Round" Fill="Transparent"
-                                          IsVisible="{Binding IsAutoSpeakEnabled}" />
-                                    <Line StartPoint="3,3" EndPoint="21,21"
-                                          Stroke="#9CA3AF" StrokeThickness="1.6" StrokeLineCap="Round"
-                                          IsVisible="{Binding !IsAutoSpeakEnabled}" />
-                                </Canvas>
-                            </Viewbox>
-                            <Ellipse Width="6" Height="6" Fill="#4D6BFE"
-                                     HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,6,0"
-                                     IsVisible="{Binding IsAutoSpeakEnabled}" />
-                        </Panel>
+                        <Viewbox Width="21" Height="21">
+                            <Canvas Width="24" Height="24">
+                                <Path Data="M11 5L6 9H2V15H6L11 19V5Z"
+                                      Stroke="#1E2025" StrokeThickness="1.7" StrokeJoin="Round" Fill="Transparent" />
+                                <Path Data="M15.54 8.46C16.48 9.4 17 10.67 17 12C17 13.33 16.48 14.6 15.54 15.54"
+                                      Stroke="#1E2025" StrokeThickness="1.7" StrokeLineCap="Round" Fill="Transparent" />
+                                <Path Data="M18.36 5.64C20.05 7.33 21 9.61 21 12C21 14.39 20.05 16.67 18.36 18.36"
+                                      Stroke="#1E2025" StrokeThickness="1.7" StrokeLineCap="Round" Fill="Transparent"
+                                      IsVisible="{Binding IsAutoSpeakEnabled}" />
+                                <Line StartPoint="3,3" EndPoint="21,21"
+                                      Stroke="#9CA3AF" StrokeThickness="1.6" StrokeLineCap="Round"
+                                      IsVisible="{Binding !IsAutoSpeakEnabled}" />
+                            </Canvas>
+                        </Viewbox>
                     </Button>
 
                     <!-- 新建对话 -->
@@ -644,16 +639,23 @@
                         Spacing="18"
                         Margin="24,0,24,48">
 
-                <!-- 实时语音转写预览 -->
-                <TextBlock Text="{Binding RecordingLiveText}"
-                           FontSize="15"
-                           FontWeight="Medium"
-                           Foreground="White"
-                           HorizontalAlignment="Center"
-                           TextAlignment="Center"
-                           TextWrapping="Wrap"
-                           MaxWidth="280"
-                           IsVisible="{Binding RecordingLiveText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <!-- 实时语音转写预览卡片（高对比度白底圆角气泡，像 Web 端一样实时上屏文字） -->
+                <Border Background="#F2FFFFFF"
+                        CornerRadius="16"
+                        Padding="16,11"
+                        MaxWidth="304"
+                        BoxShadow="0 4 18 0 #26000000"
+                        HorizontalAlignment="Center"
+                        IsVisible="{Binding RecordingLiveText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <TextBlock Text="{Binding RecordingLiveText}"
+                               FontSize="15.5"
+                               LineHeight="22"
+                               FontWeight="Medium"
+                               Foreground="#1B1D22"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" />
+                </Border>
 
                 <TextBlock Text="{Binding RecordingHintText}"
                            FontSize="14"

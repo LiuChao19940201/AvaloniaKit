@@ -810,6 +810,7 @@ public partial class DeepSeekViewModel : PageViewModelBase, ISubPageViewModel, I
 
             Dispatcher.UIThread.Post(() =>
             {
+                VoiceCallUserTranscript = "";
                 VoiceCallStatusText = "正在聆听，请说话…";
             });
 
@@ -1072,13 +1073,18 @@ public partial class DeepSeekViewModel : PageViewModelBase, ISubPageViewModel, I
 
     private void OnVoicePartialRecognized(object? sender, string text)
     {
-        Dispatcher.UIThread.Post(() =>
+        void Apply()
         {
             if (IsRecordingOverlayVisible)
                 RecordingLiveText = text;
             if (IsVoiceCallActive)
                 VoiceCallUserTranscript = text;
-        });
+        }
+
+        if (Dispatcher.UIThread.CheckAccess())
+            Apply();
+        else
+            Dispatcher.UIThread.Post(Apply);
     }
 
     private void OnVoiceInputLevelChanged(object? sender, double level)
@@ -1109,12 +1115,10 @@ public partial class DeepSeekViewModel : PageViewModelBase, ISubPageViewModel, I
     private void OnVoiceStatusMessage(object? sender, string message)
     {
         if (string.IsNullOrWhiteSpace(message)) return;
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (IsRecordingOverlayVisible)
-                RecordingLiveText = message;
+        if (Dispatcher.UIThread.CheckAccess())
             ShowToast(message);
-        });
+        else
+            Dispatcher.UIThread.Post(() => ShowToast(message));
     }
 
     private void ResetWaveBars()

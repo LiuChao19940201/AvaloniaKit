@@ -40,6 +40,7 @@ public sealed class DesktopAiVoiceService : IAiVoiceService, IDisposable
 
     private readonly object _ttsLock = new();
     private readonly object _sttLock = new();
+    private readonly object _decodeLock = new();
     private readonly SemaphoreSlim _recognizerInitGate = new(1, 1);
 
     private Process? _ttsSynthProc;
@@ -458,6 +459,11 @@ if (-not $winrtOk) {{
         }
 
         using var reg = ct.Register(CancelListening);
+        using var liveCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        string? lastPreviewText = null;
+        var liveTask = Task.Run(
+            () => RunLivePreviewLoopAsync(samples, modelPrepTask, text => lastPreviewText = text, liveCts.Token),
+            CancellationToken.None);
 
         try
         {
@@ -465,7 +471,9 @@ if (-not $winrtOk) {{
         }
         finally
         {
+            liveCts.Cancel();
             CleanupRecording(waveIn);
+            try { await liveTask; } catch { }
         }
 
         float[] audioData;
@@ -487,7 +495,19 @@ if (-not $winrtOk) {{
             if (recognizer == null || ct.IsCancellationRequested)
                 return null;
 
-            var text = await Task.Run(() => DecodeAudio(recognizer, audioData), ct);
+            var text = await Task.Run(() =>
+            {
+                lock (_decodeLock)
+                {
+                    if (_disposed || _recognizer == null)
+                        return null;
+                    return DecodeAudio(recognizer, audioData, padSeconds: 0.25f);
+                }
+            }, ct);
+
+            if (string.IsNullOrWhiteSpace(text) && !string.IsNullOrWhiteSpace(lastPreviewText))
+                text = lastPreviewText;
+
             if (!string.IsNullOrEmpty(text))
                 PartialSpeechRecognized?.Invoke(this, text);
             return text;
@@ -501,6 +521,79 @@ if (-not $winrtOk) {{
             SpeechError?.Invoke(this, $"离线识别失败：{ex.Message}");
             return null;
         }
+    }
+
+    private async Task RunLivePreviewLoopAsync(
+        List<float> samples,
+        Task<OfflineRecognizer?> modelPrepTask,
+        Action<string> onPreviewUpdated,
+        CancellationToken liveToken)
+    {
+        const int maxPreviewSamples = SampleRate * 25;
+        var lastDecodedCount = 0;
+        var lastPreview = "";
+        var intervalMs = 300;
+        var sw = new Stopwatch();
+
+        try
+        {
+            while (!liveToken.IsCancellationRequested)
+            {
+                await Task.Delay(intervalMs, liveToken);
+
+                if (!modelPrepTask.IsCompletedSuccessfully || modelPrepTask.Result is not { } recognizer)
+                    continue;
+
+                float[]? snapshot = null;
+                lock (_sttLock)
+                {
+                    if (_sttCancelled || !IsListening)
+                        break;
+
+                    var currentCount = samples.Count;
+                    if (currentCount >= SampleRate * 35 / 100 &&
+                        currentCount - lastDecodedCount >= SampleRate * 25 / 100)
+                    {
+                        var startIdx = currentCount > maxPreviewSamples ? currentCount - maxPreviewSamples : 0;
+                        var len = currentCount - startIdx;
+                        snapshot = new float[len];
+                        samples.CopyTo(startIdx, snapshot, 0, len);
+                        lastDecodedCount = currentCount;
+                    }
+                }
+
+                if (snapshot == null || !HasEffectiveSpeech(snapshot))
+                    continue;
+
+                sw.Restart();
+                string? preview;
+                lock (_decodeLock)
+                {
+                    if (_disposed || _recognizer == null || liveToken.IsCancellationRequested)
+                        break;
+                    preview = DecodeAudio(recognizer, snapshot, padSeconds: 0.15f);
+                }
+                sw.Stop();
+                intervalMs = Math.Clamp((int)sw.ElapsedMilliseconds + 220, 300, 750);
+
+                if (liveToken.IsCancellationRequested)
+                    break;
+
+                bool stillActive;
+                lock (_sttLock) { stillActive = !_sttCancelled && IsListening; }
+                if (!stillActive)
+                    break;
+
+                if (!string.IsNullOrWhiteSpace(preview) && !string.Equals(preview, lastPreview, StringComparison.Ordinal))
+                {
+                    lastPreview = preview;
+                    onPreviewUpdated(preview);
+                    PartialSpeechRecognized?.Invoke(this, preview);
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch { }
     }
 
     public void StopListening()
@@ -630,7 +723,7 @@ if (-not $winrtOk) {{
         return peak >= 0.008f || rms >= 0.0025;
     }
 
-    private static float[] PreprocessSamples(float[] raw)
+    private static float[] PreprocessSamples(float[] raw, float padSeconds = 0.25f)
     {
         if (raw.Length == 0) return raw;
 
@@ -646,7 +739,7 @@ if (-not $winrtOk) {{
         }
 
         float gain = peak > 0.002f ? Math.Clamp(0.75f / peak, 1.0f, 8.0f) : 1.0f;
-        const int pad = SampleRate / 4;
+        int pad = Math.Max(0, (int)(SampleRate * padSeconds));
         var output = new float[raw.Length + pad * 2];
         for (int i = 0; i < raw.Length; i++)
         {
@@ -655,9 +748,9 @@ if (-not $winrtOk) {{
         return output;
     }
 
-    private static string? DecodeAudio(OfflineRecognizer recognizer, float[] samples)
+    private static string? DecodeAudio(OfflineRecognizer recognizer, float[] samples, float padSeconds = 0.25f)
     {
-        var processed = PreprocessSamples(samples);
+        var processed = PreprocessSamples(samples, padSeconds);
         using var stream = recognizer.CreateStream();
         stream.AcceptWaveform(SampleRate, processed);
         recognizer.Decode(stream);
@@ -676,8 +769,11 @@ if (-not $winrtOk) {{
         _disposed = true;
         StopSpeaking();
         CancelListening();
-        try { _recognizer?.Dispose(); } catch { }
-        _recognizer = null;
+        lock (_decodeLock)
+        {
+            try { _recognizer?.Dispose(); } catch { }
+            _recognizer = null;
+        }
         _recognizerInitGate.Dispose();
     }
 }

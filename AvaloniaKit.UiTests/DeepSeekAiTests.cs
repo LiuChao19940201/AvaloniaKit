@@ -5,7 +5,9 @@ using AvaloniaKit.ViewModels.UserControls.Ai;
 using AvaloniaKit.ViewModels.Windows;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.DependencyInjection;
+using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -208,6 +210,139 @@ public class DeepSeekAiTests
         Assert.EndsWith("model.int8.onnx", modelPath);
         Assert.EndsWith("tokens.txt", tokensPath);
         Assert.False(SherpaModelManager.IsModelReady(tempRoot));
+    }
+
+    [Fact]
+    public async Task DeepSeekViewModel_HoldVoice_UpdatesLiveTextRealtime_AndIgnoresStatusMessage()
+    {
+        var voice = new FakeLiveVoiceService();
+        var vm = new DeepSeekViewModel(
+            new DeepSeekApiService(),
+            new WebSearchService(),
+            new InMemoryLocalDataService(),
+            null,
+            voice);
+
+        vm.BeginHoldVoice();
+        Assert.True(vm.IsRecordingOverlayVisible);
+
+        voice.EmitPartial("今天");
+        Assert.Equal("今天", vm.RecordingLiveText);
+
+        // 状态提示不得覆盖实时转写文本，也不得在无有效语音时被误发出去
+        voice.EmitStatus("正在下载语音识别模型");
+        Assert.Equal("今天", vm.RecordingLiveText);
+
+        voice.EmitPartial("今天天气不错");
+        Assert.Equal("今天天气不错", vm.RecordingLiveText);
+
+        vm.UpdateHoldCancelState(true);
+        await vm.EndHoldVoiceAsync();
+
+        Assert.False(vm.IsRecordingOverlayVisible);
+        Assert.Empty(vm.Messages);
+
+        // 验证仅有 StatusMessage 而无识别文本时松手不会误发消息
+        vm.BeginHoldVoice();
+        voice.EmitStatus("正在准备语音引擎");
+        Assert.Equal("", vm.RecordingLiveText);
+        voice.CompleteListen(null);
+        await vm.EndHoldVoiceAsync();
+
+        Assert.Equal("", vm.RecordingLiveText);
+        Assert.Empty(vm.Messages);
+    }
+
+    [Fact]
+    public void DeepSeekViewModel_VoiceCall_UpdatesLiveTranscriptRealtime()
+    {
+        var voice = new FakeLiveVoiceService();
+        var vm = new DeepSeekViewModel(
+            new DeepSeekApiService(),
+            new WebSearchService(),
+            new InMemoryLocalDataService(),
+            null,
+            voice);
+
+        vm.StartVoiceCallCommand.Execute(null);
+        Assert.True(vm.IsVoiceCallActive);
+
+        voice.EmitPartial("你好助手");
+        Assert.Equal("你好助手", vm.VoiceCallUserTranscript);
+
+        voice.EmitPartial("你好助手，今天怎么样");
+        Assert.Equal("你好助手，今天怎么样", vm.VoiceCallUserTranscript);
+
+        vm.EndVoiceCallCommand.Execute(null);
+        Assert.False(vm.IsVoiceCallActive);
+    }
+
+    private sealed class FakeLiveVoiceService : IAiVoiceService
+    {
+        private static readonly IReadOnlyList<AiVoiceOption> PresetVoices =
+        [
+            new("MSTTS_V110_zhCN_HuihuiM", "慧慧 · 温柔女声", "Mock", "zh-CN"),
+        ];
+
+        private TaskCompletionSource<string?>? _listenTcs;
+
+        public string CurrentVoiceId { get; set; } = PresetVoices[0].Id;
+        public bool IsSpeaking { get; private set; }
+        public bool IsListening { get; private set; }
+        public bool SupportsSpeechRecognition => true;
+
+        public event EventHandler? SpeakCompleted;
+        public event EventHandler<string>? PartialSpeechRecognized;
+        public event EventHandler<double>? InputLevelChanged;
+        public event EventHandler<string>? SpeechError;
+        public event EventHandler<string>? StatusMessage;
+
+        public IReadOnlyList<AiVoiceOption> GetAvailableVoices() => PresetVoices;
+        public void WarmUp() { }
+
+        public Task SpeakAsync(string text, string? voiceId = null, CancellationToken ct = default)
+        {
+            IsSpeaking = false;
+            SpeakCompleted?.Invoke(this, EventArgs.Empty);
+            return Task.CompletedTask;
+        }
+
+        public void StopSpeaking() => IsSpeaking = false;
+
+        public Task<string?> ListenOnceAsync(bool autoStopOnSilence = false, CancellationToken ct = default)
+        {
+            IsListening = true;
+            var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _listenTcs = tcs;
+            ct.Register(() => tcs.TrySetResult(null));
+            return tcs.Task;
+        }
+
+        public void StopListening()
+        {
+            IsListening = false;
+            _listenTcs?.TrySetResult(null);
+        }
+
+        public void CancelListening()
+        {
+            IsListening = false;
+            _listenTcs?.TrySetResult(null);
+        }
+
+        public void EmitPartial(string text) => PartialSpeechRecognized?.Invoke(this, text);
+        public void EmitStatus(string message) => StatusMessage?.Invoke(this, message);
+        public void CompleteListen(string? text)
+        {
+            IsListening = false;
+            _listenTcs?.TrySetResult(text);
+        }
+
+        public void RaiseUnusedWarningsSuppress()
+        {
+            _ = SpeechError;
+            InputLevelChanged?.Invoke(this, 0);
+        }
     }
 
     private sealed class InMemoryLocalDataService : ILocalDataService

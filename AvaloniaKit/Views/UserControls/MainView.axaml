@@ -28,6 +28,21 @@
 
 	<!-- ══ Tab 图标/文字的主题感知样式 ══ -->
 	<UserControl.Styles>
+		<Style Selector="Button.tab-btn">
+			<Setter Property="Background" Value="Transparent" />
+			<Setter Property="BorderThickness" Value="0" />
+			<Setter Property="FocusAdorner" Value="{x:Null}" />
+			<Setter Property="Template">
+				<ControlTemplate>
+					<Border Background="Transparent" Padding="{TemplateBinding Padding}">
+						<ContentPresenter HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+										  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+										  Content="{TemplateBinding Content}"
+										  ContentTemplate="{TemplateBinding ContentTemplate}" />
+					</Border>
+				</ControlTemplate>
+			</Setter>
+		</Style>
 		<Style Selector="Path.tab-icon">
 			<Setter Property="Fill" Value="{DynamicResource SemiColorText2}" />
 		</Style>
@@ -156,8 +171,7 @@
 
 				<!-- 工具 Tab -->
 				<Button Grid.Column="0"
-						Background="Transparent"
-						BorderThickness="0"
+						Classes="tab-btn"
 						HorizontalAlignment="Stretch"
 						HorizontalContentAlignment="Center"
 						Command="{Binding SwitchToToolsCommand}">
@@ -176,8 +190,7 @@
 
 				<!-- AI Tab（替代通讯录，精致三星芒图标） -->
 				<Button Grid.Column="1"
-						Background="Transparent"
-						BorderThickness="0"
+						Classes="tab-btn"
 						HorizontalAlignment="Stretch"
 						HorizontalContentAlignment="Center"
 						Command="{Binding SwitchToAiCommand}">
@@ -187,7 +200,7 @@
 								<Path Classes="tab-icon" Classes.active="{Binding IsAiActive}"
 									  Data="M11 2.2C11.65 7.2 14.3 9.85 19.3 10.5C14.3 11.15 11.65 13.8 11 18.8C10.35 13.8 7.7 11.15 2.7 10.5C7.7 9.85 10.35 7.2 11 2.2Z"/>
 								<Path Classes="tab-icon" Classes.active="{Binding IsAiActive}"
-									  Data="M18.6 13.8C18.95 16.25 19.95 17.25 22.4 17.6C19.95 17.95 18.95 18.95 18.6 21.4C18.25 18.95 17.25 17.95 14.8 17.6C17.25 17.25 18.25 16.25 18.6 13.8Z"/>
+									  Data="M18.6 13.8C18.95 16.25 19.95 17.25 22.4 17.6C19.95 17.95 18.95 18.95 18.6 21.4C18.25 18.95 17.25 17.95 14.8 17.6C17.25 17.95 18.25 16.25 18.6 13.8Z"/>
 								<Path Classes="tab-icon" Classes.active="{Binding IsAiActive}"
 									  Data="M5.2 2.8C5.42 4.3 6.0 4.88 7.5 5.1C6.0 5.32 5.42 5.9 5.2 7.4C4.98 5.9 4.4 5.32 2.9 5.1C4.4 4.88 4.98 4.3 5.2 2.8Z"/>
 							</Canvas>
@@ -200,8 +213,7 @@
 
 				<!-- 发现 Tab（带红点） -->
 				<Button Grid.Column="2"
-						Background="Transparent"
-						BorderThickness="0"
+						Classes="tab-btn"
 						HorizontalAlignment="Stretch"
 						HorizontalContentAlignment="Center"
 						Command="{Binding SwitchToDiscoverCommand}">
@@ -230,8 +242,7 @@
 
 				<!-- 我 Tab -->
 				<Button Grid.Column="3"
-						Background="Transparent"
-						BorderThickness="0"
+						Classes="tab-btn"
 						HorizontalAlignment="Stretch"
 						HorizontalContentAlignment="Center"
 						Command="{Binding SwitchToProfileCommand}">
