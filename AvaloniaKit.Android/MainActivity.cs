@@ -2,10 +2,12 @@ using Android.App;
 using Android.Content;
 using Android.Content.PM;
 using Android.OS;
+using Android.Views;
 using AndroidX.Activity;
 using AndroidX.Core.View;
 using Avalonia.Android;
 using AvaloniaKit.Android.Services;
+using AvaloniaKit.Services;
 using AvaloniaKit.ViewModels.Windows;
 using System;
 using Color = Android.Graphics.Color;
@@ -17,6 +19,7 @@ namespace AvaloniaKit.Android;
     Theme = "@style/MyTheme.NoActionBar",
     Icon = "@drawable/icon",
     MainLauncher = true,
+    WindowSoftInputMode = SoftInput.AdjustResize,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode)]
 public class MainActivity : AvaloniaMainActivity
 {
@@ -55,11 +58,14 @@ public class MainActivity : AvaloniaMainActivity
                 var controller = WindowCompat.GetInsetsController(Window, Window.DecorView);
                 controller?.AppearanceLightStatusBars = true;
             }
+
+            ViewCompat.SetOnApplyWindowInsetsListener(Window.DecorView, new ImeInsetsListener(this));
         }
     }
 
     protected override void OnDestroy()
     {
+        SoftKeyboardTracker.UpdateHeight(0);
         // 清理静态引用：避免服务延迟访问到已销毁的 Activity，也防止视图树无法被 GC
         if (ReferenceEquals(Current, this)) Current = null;
         base.OnDestroy();
@@ -69,6 +75,36 @@ public class MainActivity : AvaloniaMainActivity
     {
         base.OnActivityResult(requestCode, resultCode, data);
         AndroidImagePickerService.HandleActivityResult(requestCode, resultCode, data, ContentResolver!);
+    }
+
+    private sealed class ImeInsetsListener(MainActivity activity)
+        : Java.Lang.Object, IOnApplyWindowInsetsListener
+    {
+        public WindowInsetsCompat OnApplyWindowInsets(View? v, WindowInsetsCompat? insets)
+        {
+            if (v == null || insets == null)
+                return insets!;
+
+            try
+            {
+                var imeVisible = insets.IsVisible(WindowInsetsCompat.Type.Ime());
+                if (!imeVisible)
+                {
+                    SoftKeyboardTracker.UpdateHeight(0);
+                }
+                else
+                {
+                    var imeBottom = insets.GetInsets(WindowInsetsCompat.Type.Ime())?.Bottom ?? 0;
+                    var navBottom = insets.GetInsets(WindowInsetsCompat.Type.NavigationBars())?.Bottom ?? 0;
+                    var density = activity.Resources?.DisplayMetrics?.Density ?? 1f;
+                    var effectivePx = Math.Max(0, imeBottom - navBottom);
+                    SoftKeyboardTracker.UpdateHeight(effectivePx / Math.Max(1f, density));
+                }
+            }
+            catch { }
+
+            return ViewCompat.OnApplyWindowInsets(v, insets) ?? insets;
+        }
     }
 
     /// <summary>

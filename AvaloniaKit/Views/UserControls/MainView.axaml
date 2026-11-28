@@ -4,12 +4,12 @@
 			 xmlns:pageVm="using:AvaloniaKit.ViewModels.UserControls"
 			 xmlns:views="using:AvaloniaKit.Views.UserControls"
 			 xmlns:tools="using:AvaloniaKit.Views.UserControls.Tools"
-			 xmlns:contacts="using:AvaloniaKit.Views.UserControls.Contacts"
+			 xmlns:ai="using:AvaloniaKit.Views.UserControls.Ai"
 			 xmlns:discover="using:AvaloniaKit.Views.UserControls.Discover"
 			 xmlns:games="using:AvaloniaKit.Views.UserControls.Discover.Games"
 			 xmlns:profile="using:AvaloniaKit.Views.UserControls.Profile"
 			 xmlns:toolsVm="using:AvaloniaKit.ViewModels.UserControls.Tools"
-			 xmlns:contactsVm="using:AvaloniaKit.ViewModels.UserControls.Contacts"
+			 xmlns:aiVm="using:AvaloniaKit.ViewModels.UserControls.Ai"
 			 xmlns:discoverVm="using:AvaloniaKit.ViewModels.UserControls.Discover"
 			 xmlns:gamesVm="using:AvaloniaKit.ViewModels.UserControls.Discover.Games"
 			 xmlns:profileVm="using:AvaloniaKit.ViewModels.UserControls.Profile"
@@ -69,8 +69,11 @@
 		</DataTemplate>
 
 
-		<DataTemplate DataType="{x:Type contactsVm:ContactsViewModel}">
-			<contacts:ContactsUserControl />
+		<DataTemplate DataType="{x:Type aiVm:AiHubViewModel}">
+			<ai:AiHubUserControl />
+		</DataTemplate>
+		<DataTemplate DataType="{x:Type aiVm:DeepSeekViewModel}">
+			<ai:DeepSeekUserControl />
 		</DataTemplate>
 
 
@@ -171,22 +174,26 @@
 					</StackPanel>
 				</Button>
 
-				<!-- 通讯录 Tab -->
+				<!-- AI Tab（替代通讯录，精致三星芒图标） -->
 				<Button Grid.Column="1"
 						Background="Transparent"
 						BorderThickness="0"
 						HorizontalAlignment="Stretch"
 						HorizontalContentAlignment="Center"
-						Command="{Binding SwitchToContactsCommand}">
+						Command="{Binding SwitchToAiCommand}">
 					<StackPanel HorizontalAlignment="Center" Spacing="2">
 						<Viewbox Width="26" Height="26" HorizontalAlignment="Center">
 							<Canvas Width="24" Height="24">
-								<Path Classes="tab-icon" Classes.active="{Binding IsContactsActive}"
-									  Data="M19 3H8C6.9 3 6 3.9 6 5V19C6 20.1 6.9 21 8 21H19C20.1 21 21 20.1 21 19V5C21 3.9 20.1 3 19 3ZM13.5 6.5C14.88 6.5 16 7.62 16 9C16 10.38 14.88 11.5 13.5 11.5C12.12 11.5 11 10.38 11 9C11 7.62 12.12 6.5 13.5 6.5ZM18 17H9V16.25C9 14.75 12 14 13.5 14C15 14 18 14.75 18 16.25V17ZM3 5H5V7H3V5ZM3 11H5V13H3V11ZM3 17H5V19H3V17Z"/>
+								<Path Classes="tab-icon" Classes.active="{Binding IsAiActive}"
+									  Data="M11 2.2C11.65 7.2 14.3 9.85 19.3 10.5C14.3 11.15 11.65 13.8 11 18.8C10.35 13.8 7.7 11.15 2.7 10.5C7.7 9.85 10.35 7.2 11 2.2Z"/>
+								<Path Classes="tab-icon" Classes.active="{Binding IsAiActive}"
+									  Data="M18.6 13.8C18.95 16.25 19.95 17.25 22.4 17.6C19.95 17.95 18.95 18.95 18.6 21.4C18.25 18.95 17.25 17.95 14.8 17.6C17.25 17.25 18.25 16.25 18.6 13.8Z"/>
+								<Path Classes="tab-icon" Classes.active="{Binding IsAiActive}"
+									  Data="M5.2 2.8C5.42 4.3 6.0 4.88 7.5 5.1C6.0 5.32 5.42 5.9 5.2 7.4C4.98 5.9 4.4 5.32 2.9 5.1C4.4 4.88 4.98 4.3 5.2 2.8Z"/>
 							</Canvas>
 						</Viewbox>
-						<TextBlock Classes="tab-text" Classes.active="{Binding IsContactsActive}"
-								   Text="通讯录" FontSize="11"
+						<TextBlock Classes="tab-text" Classes.active="{Binding IsAiActive}"
+								   Text="AI" FontSize="11"
 								   HorizontalAlignment="Center" />
 					</StackPanel>
 				</Button>

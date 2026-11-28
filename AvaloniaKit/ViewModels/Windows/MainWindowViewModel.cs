@@ -1,6 +1,6 @@
 using AvaloniaKit.Messages;
 using AvaloniaKit.ViewModels.UserControls.Tools;
-using AvaloniaKit.ViewModels.UserControls.Contacts;
+using AvaloniaKit.ViewModels.UserControls.Ai;
 using AvaloniaKit.ViewModels.UserControls.Discover;
 using AvaloniaKit.ViewModels.UserControls.Discover.Games;
 using AvaloniaKit.ViewModels.UserControls.Profile;
@@ -20,6 +20,8 @@ namespace AvaloniaKit.ViewModels.Windows;
 public partial class MainWindowViewModel : ObservableObject,
     IRecipient<NavigateToServiceMessage>,
     IRecipient<NavigateBackToProfileMessage>,
+    IRecipient<NavigateToDeepSeekMessage>,
+    IRecipient<NavigateBackFromDeepSeekMessage>,
     IRecipient<NavigateToFundTrackerMessage>,
     IRecipient<NavigateBackFromFundTrackerMessage>,
     IRecipient<NavigateToFundChartMessage>,
@@ -46,7 +48,8 @@ public partial class MainWindowViewModel : ObservableObject,
 {
     // ── 页面 ViewModel（DI 注入的常驻单例） ──
     private readonly ToolsViewModel _toolsVm;
-    private readonly ContactsViewModel _contactsVm;
+    private readonly AiHubViewModel _aiHubVm;
+    private readonly DeepSeekViewModel _deepSeekVm;
     private readonly DiscoverViewModel _discoverVm;
     private readonly ProfileViewModel _profileVm;
     private readonly ServiceViewModel _serviceVm;
@@ -67,7 +70,7 @@ public partial class MainWindowViewModel : ObservableObject,
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsToolsActive))]
-    [NotifyPropertyChangedFor(nameof(IsContactsActive))]
+    [NotifyPropertyChangedFor(nameof(IsAiActive))]
     [NotifyPropertyChangedFor(nameof(IsDiscoverActive))]
     [NotifyPropertyChangedFor(nameof(IsProfileActive))]
     [NotifyPropertyChangedFor(nameof(CurrentPageTitle))]
@@ -80,7 +83,8 @@ public partial class MainWindowViewModel : ObservableObject,
 
     public MainWindowViewModel(
         ToolsViewModel toolsVm,
-        ContactsViewModel contactsVm,
+        AiHubViewModel aiHubVm,
+        DeepSeekViewModel deepSeekVm,
         DiscoverViewModel discoverVm,
         ProfileViewModel profileVm,
         ServiceViewModel serviceVm,
@@ -100,7 +104,8 @@ public partial class MainWindowViewModel : ObservableObject,
         PlaneViewModel planeVm)
     {
         _toolsVm = toolsVm;
-        _contactsVm = contactsVm;
+        _aiHubVm = aiHubVm;
+        _deepSeekVm = deepSeekVm;
         _discoverVm = discoverVm;
         _profileVm = profileVm;
         _serviceVm = serviceVm;
@@ -126,7 +131,7 @@ public partial class MainWindowViewModel : ObservableObject,
 
     // ── 主 Tab 高亮 ──
     public bool IsToolsActive => CurrentPage is ToolsViewModel;
-    public bool IsContactsActive => CurrentPage is ContactsViewModel;
+    public bool IsAiActive => CurrentPage is AiHubViewModel;
     public bool IsDiscoverActive => CurrentPage is DiscoverViewModel;
     public bool IsProfileActive => CurrentPage is ProfileViewModel;
 
@@ -154,12 +159,15 @@ public partial class MainWindowViewModel : ObservableObject,
     }
 
     [RelayCommand] private void SwitchToTools() => CurrentPage = _toolsVm;
-    [RelayCommand] private void SwitchToContacts() => CurrentPage = _contactsVm;
+    [RelayCommand] private void SwitchToAi() => CurrentPage = _aiHubVm;
     [RelayCommand] private void SwitchToDiscover() => CurrentPage = _discoverVm;
     [RelayCommand] private void SwitchToProfile() => CurrentPage = _profileVm;
 
     public void Receive(NavigateToServiceMessage message) => NavigateTo(_serviceVm);
     public void Receive(NavigateBackToProfileMessage message) => CurrentPage = _profileVm;
+
+    public void Receive(NavigateToDeepSeekMessage message) => NavigateTo(_deepSeekVm);
+    public void Receive(NavigateBackFromDeepSeekMessage message) => CurrentPage = _aiHubVm;
 
     public void Receive(NavigateToFundTrackerMessage message) => NavigateTo(_fundTrackerVm);
     public void Receive(NavigateBackFromFundTrackerMessage message) => CurrentPage = _toolsVm;

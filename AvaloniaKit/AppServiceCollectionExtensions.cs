@@ -1,17 +1,18 @@
 using AvaloniaKit.Services;
-using AvaloniaKit.ViewModels.UserControls.Tools;
-using AvaloniaKit.ViewModels.UserControls.Contacts;
+using AvaloniaKit.ViewModels.UserControls.Ai;
 using AvaloniaKit.ViewModels.UserControls.Discover;
 using AvaloniaKit.ViewModels.UserControls.Discover.Games;
 using AvaloniaKit.ViewModels.UserControls.Profile;
+using AvaloniaKit.ViewModels.UserControls.Tools;
 using AvaloniaKit.ViewModels.Windows;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AvaloniaKit;
 
 /// <summary>
 /// 共享层组合根：注册全部页面级 ViewModel 与共享工具服务。
-/// 各平台入口先注册平台服务（IAudioService / IDeviceService / ...），
+/// 各平台入口先注册平台服务（IAudioService / IDeviceService / IAiVoiceService / ...），
 /// 再调用本方法并 BuildServiceProvider，最后赋值给 App.Services。
 /// </summary>
 public static class AppServiceCollectionExtensions
@@ -21,10 +22,14 @@ public static class AppServiceCollectionExtensions
         // ── 共享工具服务 ──
         services.AddSingleton<GameSfx>();
         services.AddSingleton<IGameScoreStore, GameScoreStore>();
+        services.AddSingleton<DeepSeekApiService>();
+        services.AddSingleton<WebSearchService>();
+        services.TryAddSingleton<IAiVoiceService, NullAiVoiceService>();
 
         // ── 页面级 ViewModel：常驻单例（切页保留状态，与现有导航模型一致） ──
         services.AddSingleton<ToolsViewModel>();
-        services.AddSingleton<ContactsViewModel>();
+        services.AddSingleton<AiHubViewModel>();
+        services.AddSingleton<DeepSeekViewModel>();
         services.AddSingleton<DiscoverViewModel>();
         services.AddSingleton<ProfileViewModel>();
         services.AddSingleton<ServiceViewModel>();

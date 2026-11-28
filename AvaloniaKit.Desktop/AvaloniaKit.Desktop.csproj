@@ -37,6 +37,8 @@
     <PackageReference Include="Avalonia.Desktop" />
     <!-- 音频播放：MediaFoundation 流式解码 + WaveOut 输出 -->
     <PackageReference Include="NAudio" />
+    <!-- 离线高精度语音识别（Paraformer 中文模型） -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx" />
     <!-- 抖音视频覆盖层：WebView2 HWND 子窗口 -->
     <PackageReference Include="Microsoft.Web.WebView2" />
     <!-- 显式引用以覆盖 Avalonia.Desktop 传递依赖的漏洞版本（NU1903） -->

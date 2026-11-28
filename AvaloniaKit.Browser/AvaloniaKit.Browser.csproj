@@ -7,6 +7,8 @@
 		<LangVersion>latest</LangVersion>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<WasmBuildNative>true</WasmBuildNative>
+		<!-- 禁用静态压缩，避免 .NET SDK 生成与最新 dotnet.js 哈希脱节的过期 .gz 导致 404/SRI 校验失败 -->
+		<CompressionEnabled>false</CompressionEnabled>
 	</PropertyGroup>
 
 	<ItemGroup>

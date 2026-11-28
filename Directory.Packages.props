@@ -62,6 +62,8 @@
     <PackageVersion Include="Xamarin.AndroidX.Lifecycle.LiveData.Core"       Version="*" />
     <PackageVersion Include="SkiaSharp"                      Version="*" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Android" Version="*" />
+    <!-- ═══ 离线高精度语音识别（Desktop + Android 共用） ═══ -->
+    <PackageVersion Include="org.k2fsa.sherpa.onnx"          Version="*" />
   </ItemGroup>
 
 </Project>

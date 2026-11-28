@@ -31,6 +31,7 @@
 		<PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData.Core" />
 		<PackageReference Include="SkiaSharp" />
 		<PackageReference Include="SkiaSharp.NativeAssets.Android" />
+		<PackageReference Include="org.k2fsa.sherpa.onnx" />
 	</ItemGroup>
 
 	<ItemGroup>
