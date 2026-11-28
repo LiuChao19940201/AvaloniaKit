@@ -13,7 +13,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace AvaloniaKit.ViewModels.UserControls.Chat;
+namespace AvaloniaKit.ViewModels.UserControls.Tools;
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  NeteaseViewModel  — 网易云音乐主页

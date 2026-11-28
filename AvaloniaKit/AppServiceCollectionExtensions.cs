@@ -1,5 +1,5 @@
 using AvaloniaKit.Services;
-using AvaloniaKit.ViewModels.UserControls.Chat;
+using AvaloniaKit.ViewModels.UserControls.Tools;
 using AvaloniaKit.ViewModels.UserControls.Contacts;
 using AvaloniaKit.ViewModels.UserControls.Discover;
 using AvaloniaKit.ViewModels.UserControls.Discover.Games;
@@ -23,7 +23,7 @@ public static class AppServiceCollectionExtensions
         services.AddSingleton<IGameScoreStore, GameScoreStore>();
 
         // ── 页面级 ViewModel：常驻单例（切页保留状态，与现有导航模型一致） ──
-        services.AddSingleton<ChatViewModel>();
+        services.AddSingleton<ToolsViewModel>();
         services.AddSingleton<ContactsViewModel>();
         services.AddSingleton<DiscoverViewModel>();
         services.AddSingleton<ProfileViewModel>();

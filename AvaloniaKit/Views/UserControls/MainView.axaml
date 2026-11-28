@@ -3,12 +3,12 @@
 			 xmlns:vm="using:AvaloniaKit.ViewModels.Windows"
 			 xmlns:pageVm="using:AvaloniaKit.ViewModels.UserControls"
 			 xmlns:views="using:AvaloniaKit.Views.UserControls"
-			 xmlns:chat="using:AvaloniaKit.Views.UserControls.Chat"
+			 xmlns:tools="using:AvaloniaKit.Views.UserControls.Tools"
 			 xmlns:contacts="using:AvaloniaKit.Views.UserControls.Contacts"
 			 xmlns:discover="using:AvaloniaKit.Views.UserControls.Discover"
 			 xmlns:games="using:AvaloniaKit.Views.UserControls.Discover.Games"
 			 xmlns:profile="using:AvaloniaKit.Views.UserControls.Profile"
-			 xmlns:chatVm="using:AvaloniaKit.ViewModels.UserControls.Chat"
+			 xmlns:toolsVm="using:AvaloniaKit.ViewModels.UserControls.Tools"
 			 xmlns:contactsVm="using:AvaloniaKit.ViewModels.UserControls.Contacts"
 			 xmlns:discoverVm="using:AvaloniaKit.ViewModels.UserControls.Discover"
 			 xmlns:gamesVm="using:AvaloniaKit.ViewModels.UserControls.Discover.Games"
@@ -43,29 +43,29 @@
 	</UserControl.Styles>
 
 	<UserControl.DataTemplates>
-		<DataTemplate DataType="{x:Type chatVm:ChatViewModel}">
-			<chat:ChatUserControl />
+		<DataTemplate DataType="{x:Type toolsVm:ToolsViewModel}">
+			<tools:ToolsUserControl />
 		</DataTemplate>
-		<DataTemplate DataType="{x:Type chatVm:WeatherViewModel}">
-			<chat:WeatherUserControl/>
+		<DataTemplate DataType="{x:Type toolsVm:WeatherViewModel}">
+			<tools:WeatherUserControl/>
 		</DataTemplate>
-		<DataTemplate DataType="{x:Type chatVm:DouyinViewModel}">
-			<chat:DouyinUserControl/>
+		<DataTemplate DataType="{x:Type toolsVm:DouyinViewModel}">
+			<tools:DouyinUserControl/>
 		</DataTemplate>
-		<DataTemplate DataType="{x:Type chatVm:FundTrackerViewModel}">
-			<chat:FundTrackerUserControl />
+		<DataTemplate DataType="{x:Type toolsVm:FundTrackerViewModel}">
+			<tools:FundTrackerUserControl />
 		</DataTemplate>
-		<DataTemplate DataType="{x:Type chatVm:FundChartViewModel}">
-			<chat:FundChartUserControl />
+		<DataTemplate DataType="{x:Type toolsVm:FundChartViewModel}">
+			<tools:FundChartUserControl />
 		</DataTemplate>
-		<DataTemplate DataType="{x:Type chatVm:NeteaseViewModel}">
-			<chat:NeteaseUserControl/>
+		<DataTemplate DataType="{x:Type toolsVm:NeteaseViewModel}">
+			<tools:NeteaseUserControl/>
 		</DataTemplate>
-		<DataTemplate DataType="{x:Type chatVm:NeteasePlayerViewModel}">
-			<chat:NeteasePlayerUserControl/>
+		<DataTemplate DataType="{x:Type toolsVm:NeteasePlayerViewModel}">
+			<tools:NeteasePlayerUserControl/>
 		</DataTemplate>
-		<DataTemplate DataType="{x:Type chatVm:MapViewModel}">
-			<chat:MapUserControl/>
+		<DataTemplate DataType="{x:Type toolsVm:MapViewModel}">
+			<tools:MapUserControl/>
 		</DataTemplate>
 
 
@@ -151,22 +151,22 @@
 				IsVisible="{Binding ShowTabBar}">
 			<Grid ColumnDefinitions="*,*,*,*">
 
-				<!-- 微信 Tab -->
+				<!-- 工具 Tab -->
 				<Button Grid.Column="0"
 						Background="Transparent"
 						BorderThickness="0"
 						HorizontalAlignment="Stretch"
 						HorizontalContentAlignment="Center"
-						Command="{Binding SwitchToChatCommand}">
+						Command="{Binding SwitchToToolsCommand}">
 					<StackPanel HorizontalAlignment="Center" Spacing="2">
 						<Viewbox Width="26" Height="26" HorizontalAlignment="Center">
 							<Canvas Width="24" Height="24">
-								<Path Classes="tab-icon" Classes.active="{Binding IsChatActive}"
-									  Data="M20 2H4C2.9 2 2 2.9 2 4V22L6 18H20C21.1 18 22 17.1 22 16V4C22 2.9 21.1 2 20 2ZM8.5 8.5A1.5 1.5 0 1 0 8.5 11.5A1.5 1.5 0 1 0 8.5 8.5ZM15.5 8.5A1.5 1.5 0 1 0 15.5 11.5A1.5 1.5 0 1 0 15.5 8.5Z"/>
+								<Path Classes="tab-icon" Classes.active="{Binding IsToolsActive}"
+									  Data="M8 7V5C8 3.9 8.9 3 10 3H14C15.1 3 16 3.9 16 5V7H14V5H10V7Z M2 9C2 7.9 2.9 7 4 7H20C21.1 7 22 7.9 22 9V12H14V11H10V12H2Z M2 14H10V15H14V14H22V19C22 20.1 21.1 21 20 21H4C2.9 21 2 20.1 2 19Z"/>
 							</Canvas>
 						</Viewbox>
-						<TextBlock Classes="tab-text" Classes.active="{Binding IsChatActive}"
-								   Text="微信" FontSize="11"
+						<TextBlock Classes="tab-text" Classes.active="{Binding IsToolsActive}"
+								   Text="工具" FontSize="11"
 								   HorizontalAlignment="Center" />
 					</StackPanel>
 				</Button>

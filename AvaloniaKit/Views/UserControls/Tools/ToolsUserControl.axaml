@@ -2,33 +2,33 @@
 			 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 			 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
 			 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-			 xmlns:chat="using:AvaloniaKit.Views.UserControls.Chat"
-			 xmlns:chatVm="using:AvaloniaKit.ViewModels.UserControls.Chat"
+			 xmlns:models="using:AvaloniaKit.Models"
+			 xmlns:toolsVm="using:AvaloniaKit.ViewModels.UserControls.Tools"
 			 mc:Ignorable="d"
 			 d:DesignWidth="350" d:DesignHeight="700"
-			 x:Class="AvaloniaKit.Views.UserControls.Chat.ChatUserControl"
-			 x:DataType="chatVm:ChatViewModel">
+			 x:Class="AvaloniaKit.Views.UserControls.Tools.ToolsUserControl"
+			 x:DataType="toolsVm:ToolsViewModel">
 
 	<Design.DataContext>
-		<chatVm:ChatViewModel />
+		<toolsVm:ToolsViewModel />
 	</Design.DataContext>
 
-	<ListBox ItemsSource="{Binding ChatList}"
+	<ListBox ItemsSource="{Binding ToolItems}"
 			 Background="{DynamicResource SemiColorBg0}"
 			 SelectionMode="Single">
 
 		<ListBox.ItemTemplate>
-			<DataTemplate x:DataType="chatVm:ChatItemViewModel">
+			<DataTemplate x:DataType="models:ToolItem">
 				<StackPanel>
 					<Button Background="Transparent"
 							HorizontalAlignment="Stretch"
 							HorizontalContentAlignment="Stretch"
 							Padding="0" Height="68"
-							Command="{Binding $parent[ListBox].((chatVm:ChatViewModel)DataContext).OpenChatCommand}"
+							Command="{Binding $parent[ListBox].((toolsVm:ToolsViewModel)DataContext).OpenToolCommand}"
 							CommandParameter="{Binding}">
 						<Grid ColumnDefinitions="72,*,Auto" Margin="0,0,16,0">
 
-							<!-- ── 左列头像区 ── -->
+							<!-- ── 工具图标 ── -->
 							<Panel Grid.Column="0"
 								   Width="46" Height="46"
 								   HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -159,65 +159,27 @@
 										</Canvas>
 									</Viewbox>
 								</Panel>
-
-								<!-- 普通聊天：绿色 + 微信气泡 -->
-								<Panel IsVisible="{Binding !IsSpecialEntry}">
-									<Border Width="46" Height="46" CornerRadius="8" Background="#07C160"/>
-									<Canvas Width="28" Height="28"
-											HorizontalAlignment="Center" VerticalAlignment="Center">
-										<Rectangle Canvas.Left="1"  Canvas.Top="1"
-												   Width="22" Height="17"
-												   RadiusX="3" RadiusY="3"
-												   Fill="White"/>
-										<Polygon Points="4,18 1,25 11,18" Fill="White"/>
-										<Rectangle Canvas.Left="5"  Canvas.Top="6"  Width="14" Height="2" Fill="#07C160"/>
-										<Rectangle Canvas.Left="5"  Canvas.Top="10" Width="10" Height="2" Fill="#07C160"/>
-									</Canvas>
-									<Border Background="#FF4444" CornerRadius="10"
-											MinWidth="18" Height="18"
-											HorizontalAlignment="Right" VerticalAlignment="Top"
-											Padding="3,0"
-											IsVisible="{Binding HasUnread}"
-											Margin="0,-5,-5,0">
-										<TextBlock Text="{Binding Unread}"
-												   FontSize="11" Foreground="White"
-												   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-									</Border>
-								</Panel>
-
 							</Panel>
 
-							<!-- ── 名称 + 预览 ── -->
+							<!-- ── 名称和说明 ── -->
 							<StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
 								<TextBlock Text="{Binding Name}"
 										   FontSize="16"
 										   Foreground="{DynamicResource SemiColorText0}"/>
-								<TextBlock Text="{Binding Preview}"
+								<TextBlock Text="{Binding Description}"
 										   FontSize="13"
 										   Foreground="{DynamicResource SemiColorText2}"
 										   TextTrimming="CharacterEllipsis"/>
 							</StackPanel>
 
-							<!-- ── 右侧 ── -->
-							<!-- 功能入口显示箭头 -->
 							<Viewbox Grid.Column="2"
 									 Width="16" Height="16"
-									 VerticalAlignment="Center"
-									 IsVisible="{Binding IsSpecialEntry}">
+									 VerticalAlignment="Center">
 								<Canvas Width="24" Height="24">
 									<Path Data="M10 6L8.59 7.41 13.17 12L8.59 16.59 10 18L16 12Z"
 										  Fill="{DynamicResource SemiColorText2}"/>
 								</Canvas>
 							</Viewbox>
-
-							<!-- 普通聊天显示时间 -->
-							<TextBlock Grid.Column="2"
-									   Text="{Binding Time}"
-									   FontSize="12"
-									   Foreground="{DynamicResource SemiColorText2}"
-									   VerticalAlignment="Top" Margin="0,14,0,0"
-									   HorizontalAlignment="Right"
-									   IsVisible="{Binding !IsSpecialEntry}"/>
 						</Grid>
 					</Button>
 					<Rectangle Height="0.6" Fill="{DynamicResource SemiColorBorder}" Margin="72,0,0,0"/>

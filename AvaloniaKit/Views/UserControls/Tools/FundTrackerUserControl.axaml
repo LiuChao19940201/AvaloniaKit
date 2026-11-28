@@ -2,10 +2,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:vm="using:AvaloniaKit.ViewModels.UserControls.Chat"
+             xmlns:vm="using:AvaloniaKit.ViewModels.UserControls.Tools"
              mc:Ignorable="d"
              d:DesignWidth="390" d:DesignHeight="760"
-             x:Class="AvaloniaKit.Views.UserControls.Chat.FundTrackerUserControl"
+             x:Class="AvaloniaKit.Views.UserControls.Tools.FundTrackerUserControl"
              x:DataType="vm:FundTrackerViewModel">
 
     <Design.DataContext>

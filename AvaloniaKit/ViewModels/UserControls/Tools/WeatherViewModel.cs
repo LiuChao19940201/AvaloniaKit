@@ -10,7 +10,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace AvaloniaKit.ViewModels.UserControls.Chat;
+namespace AvaloniaKit.ViewModels.UserControls.Tools;
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  WeatherViewModel — 天气预报（实时 + 24小时逐时 + 7日预报 + 城市切换）

@@ -7,7 +7,7 @@ using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
 
-namespace AvaloniaKit.ViewModels.UserControls.Chat;
+namespace AvaloniaKit.ViewModels.UserControls.Tools;
 
 /// <summary>网易云歌曲条目（推荐/排行/搜索列表共用，封面按需异步加载并内存缓存）</summary>
 public partial class NeteaseSongItem : ObservableObject

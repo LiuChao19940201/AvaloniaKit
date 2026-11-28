@@ -5,13 +5,13 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
-using AvaloniaKit.ViewModels.UserControls.Chat;
+using AvaloniaKit.ViewModels.UserControls.Tools;
 using System;
 using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace AvaloniaKit.Views.UserControls.Chat;
+namespace AvaloniaKit.Views.UserControls.Tools;
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  NeteasePlayerUserControl — 仿网易云交互（视觉行为全部放在 code-behind）

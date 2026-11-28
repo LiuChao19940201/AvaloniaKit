@@ -4,12 +4,12 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
-using AvaloniaKit.ViewModels.UserControls.Chat;
+using AvaloniaKit.ViewModels.UserControls.Tools;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 
-namespace AvaloniaKit.Views.UserControls.Chat;
+namespace AvaloniaKit.Views.UserControls.Tools;
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  WeatherUserControl — 天气动效引擎 v2（共享 code-behind，三端同一份逻辑）

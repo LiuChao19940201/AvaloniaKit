@@ -17,7 +17,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace AvaloniaKit.ViewModels.UserControls.Chat;
+namespace AvaloniaKit.ViewModels.UserControls.Tools;
 
 public partial class NeteasePlayerViewModel : PageViewModelBase, ISubPageViewModel
 {

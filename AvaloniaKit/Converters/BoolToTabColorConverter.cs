@@ -6,7 +6,7 @@ using System.Globalization;
 namespace AvaloniaKit.Converters;
 
 /// <summary>
-/// true  → 微信绿 #07C160（Tab 选中态）
+/// true  → 绿色   #07C160（Tab 选中态）
 /// false → 灰色   #888888（Tab 未选中）
 /// </summary>
 public class BoolToTabColorConverter : IValueConverter

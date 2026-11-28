@@ -12,7 +12,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 
-namespace AvaloniaKit.ViewModels.UserControls.Chat;
+namespace AvaloniaKit.ViewModels.UserControls.Tools;
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  DouyinViewModel — 抖音短视频页

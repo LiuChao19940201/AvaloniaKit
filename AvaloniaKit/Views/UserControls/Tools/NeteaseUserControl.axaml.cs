@@ -1,7 +1,7 @@
 using Avalonia.Controls;
-using AvaloniaKit.ViewModels.UserControls.Chat;
+using AvaloniaKit.ViewModels.UserControls.Tools;
 
-namespace AvaloniaKit.Views.UserControls.Chat;
+namespace AvaloniaKit.Views.UserControls.Tools;
 
 public partial class NeteaseUserControl : UserControl
 {

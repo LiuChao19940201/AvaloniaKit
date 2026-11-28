@@ -1,5 +1,5 @@
 using AvaloniaKit.Messages;
-using AvaloniaKit.ViewModels.UserControls.Chat;
+using AvaloniaKit.ViewModels.UserControls.Tools;
 using AvaloniaKit.ViewModels.UserControls.Contacts;
 using AvaloniaKit.ViewModels.UserControls.Discover;
 using AvaloniaKit.ViewModels.UserControls.Discover.Games;
@@ -45,7 +45,7 @@ public partial class MainWindowViewModel : ObservableObject,
     IRecipient<NavigateToPlaneMessage>
 {
     // ── 页面 ViewModel（DI 注入的常驻单例） ──
-    private readonly ChatViewModel _chatVm;
+    private readonly ToolsViewModel _toolsVm;
     private readonly ContactsViewModel _contactsVm;
     private readonly DiscoverViewModel _discoverVm;
     private readonly ProfileViewModel _profileVm;
@@ -66,7 +66,7 @@ public partial class MainWindowViewModel : ObservableObject,
     private readonly PlaneViewModel _planeVm;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsChatActive))]
+    [NotifyPropertyChangedFor(nameof(IsToolsActive))]
     [NotifyPropertyChangedFor(nameof(IsContactsActive))]
     [NotifyPropertyChangedFor(nameof(IsDiscoverActive))]
     [NotifyPropertyChangedFor(nameof(IsProfileActive))]
@@ -79,7 +79,7 @@ public partial class MainWindowViewModel : ObservableObject,
     public static MainWindowViewModel? Current { get; private set; }
 
     public MainWindowViewModel(
-        ChatViewModel chatVm,
+        ToolsViewModel toolsVm,
         ContactsViewModel contactsVm,
         DiscoverViewModel discoverVm,
         ProfileViewModel profileVm,
@@ -99,7 +99,7 @@ public partial class MainWindowViewModel : ObservableObject,
         SudokuViewModel sudokuVm,
         PlaneViewModel planeVm)
     {
-        _chatVm = chatVm;
+        _toolsVm = toolsVm;
         _contactsVm = contactsVm;
         _discoverVm = discoverVm;
         _profileVm = profileVm;
@@ -119,13 +119,13 @@ public partial class MainWindowViewModel : ObservableObject,
         _sudokuVm = sudokuVm;
         _planeVm = planeVm;
 
-        _currentPage = _chatVm;
+        _currentPage = _toolsVm;
         Current = this;
         WeakReferenceMessenger.Default.RegisterAll(this);
     }
 
     // ── 主 Tab 高亮 ──
-    public bool IsChatActive => CurrentPage is ChatViewModel;
+    public bool IsToolsActive => CurrentPage is ToolsViewModel;
     public bool IsContactsActive => CurrentPage is ContactsViewModel;
     public bool IsDiscoverActive => CurrentPage is DiscoverViewModel;
     public bool IsProfileActive => CurrentPage is ProfileViewModel;
@@ -153,7 +153,7 @@ public partial class MainWindowViewModel : ObservableObject,
         CurrentPage = page;
     }
 
-    [RelayCommand] private void SwitchToChat() => CurrentPage = _chatVm;
+    [RelayCommand] private void SwitchToTools() => CurrentPage = _toolsVm;
     [RelayCommand] private void SwitchToContacts() => CurrentPage = _contactsVm;
     [RelayCommand] private void SwitchToDiscover() => CurrentPage = _discoverVm;
     [RelayCommand] private void SwitchToProfile() => CurrentPage = _profileVm;
@@ -162,7 +162,7 @@ public partial class MainWindowViewModel : ObservableObject,
     public void Receive(NavigateBackToProfileMessage message) => CurrentPage = _profileVm;
 
     public void Receive(NavigateToFundTrackerMessage message) => NavigateTo(_fundTrackerVm);
-    public void Receive(NavigateBackFromFundTrackerMessage message) => CurrentPage = _chatVm;
+    public void Receive(NavigateBackFromFundTrackerMessage message) => CurrentPage = _toolsVm;
 
     public void Receive(NavigateToFundChartMessage message)
     {
@@ -173,7 +173,7 @@ public partial class MainWindowViewModel : ObservableObject,
     public void Receive(NavigateBackFromFundChartMessage message) => CurrentPage = _fundTrackerVm;
 
     public void Receive(NavigateToNeteaseMessage message) => NavigateTo(_neteaseVm);
-    public void Receive(NavigateBackFromNeteaseMessage message) => CurrentPage = _chatVm;
+    public void Receive(NavigateBackFromNeteaseMessage message) => CurrentPage = _toolsVm;
 
     public void Receive(NavigateToNeteasePlayerMessage message)
     {
@@ -191,7 +191,7 @@ public partial class MainWindowViewModel : ObservableObject,
     }
 
     public void Receive(NavigateToWeatherMessage message) => NavigateTo(_weatherVm);
-    public void Receive(NavigateBackFromWeatherMessage message) => CurrentPage = _chatVm;
+    public void Receive(NavigateBackFromWeatherMessage message) => CurrentPage = _toolsVm;
 
     public void Receive(NavigateToDouyinMessage message)
     {
@@ -200,7 +200,7 @@ public partial class MainWindowViewModel : ObservableObject,
         _douyinVm.OnNavigatedTo();
     }
 
-    public void Receive(NavigateBackFromDouyinMessage message) => CurrentPage = _chatVm;
+    public void Receive(NavigateBackFromDouyinMessage message) => CurrentPage = _toolsVm;
 
     public void Receive(NavigateToMapMessage message)
     {
@@ -209,7 +209,7 @@ public partial class MainWindowViewModel : ObservableObject,
         _mapVm.OnNavigatedTo();
     }
 
-    public void Receive(NavigateBackFromMapMessage message) => CurrentPage = _chatVm;
+    public void Receive(NavigateBackFromMapMessage message) => CurrentPage = _toolsVm;
 
     public void Receive(NavigateToGameBoxesMessage message) => CurrentPage = _gameBoxesVm;
     public void Receive(NavigateBackFromGameBoxesMessage message) => CurrentPage = _gameBoxesVm;

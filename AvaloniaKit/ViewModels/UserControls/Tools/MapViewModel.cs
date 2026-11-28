@@ -9,7 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
-namespace AvaloniaKit.ViewModels.UserControls.Chat;
+namespace AvaloniaKit.ViewModels.UserControls.Tools;
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  MapViewModel — 地图（仿高德：查路线 + 语音包切换）
