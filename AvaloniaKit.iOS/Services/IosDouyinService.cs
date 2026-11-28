@@ -1,3 +1,4 @@
+using AvaloniaKit.Resources;
 using AvaloniaKit.Services;
 using CoreGraphics;
 using Foundation;
@@ -72,6 +73,9 @@ public class IosDouyinService : IDouyinService
     }
 
     public void Hide() => UIApplication.SharedApplication.InvokeOnMainThread(HideCore);
+
+    public void GoBackInOverlay() => UIApplication.SharedApplication.InvokeOnMainThread(() =>
+        _webView?.EvaluateJavaScript(DouyinHtml.GoBackScript, static (_, _) => { }));
 
     private void HideCore()
     {

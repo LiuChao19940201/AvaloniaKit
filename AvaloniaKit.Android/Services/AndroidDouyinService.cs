@@ -2,6 +2,7 @@ using Android.App;
 using Android.Views;
 using Android.Webkit;
 using Android.Widget;
+using AvaloniaKit.Resources;
 using AvaloniaKit.Services;
 using System;
 
@@ -66,6 +67,9 @@ public class AndroidDouyinService : IDouyinService
     }
 
     public void Hide() => CurrentActivity.RunOnUiThread(HideCore);
+
+    public void GoBackInOverlay() => CurrentActivity.RunOnUiThread(() =>
+        _webView?.EvaluateJavascript(DouyinHtml.GoBackScript, null));
 
     private void HideCore()
     {

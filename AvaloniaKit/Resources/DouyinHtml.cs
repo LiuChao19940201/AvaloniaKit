@@ -6,7 +6,7 @@ namespace AvaloniaKit.Resources;
 //  · 界面还原：全屏竖屏视频、右侧头像/点赞/评论/收藏/分享/唱片、底部作者与
 //    文案、音乐跑马灯、底部细进度条、加载转圈
 //  · 图像：博主/评论头像用 qlogo.cn（随机 QQ 号→真实头像，国内直连），
-//    主页作品预览图用 picsum.photos/seed（永不 404）；加载失败自动回退
+//    主页作品用按博主固定的 picsum.photos 演示图；加载失败自动回退
 //    字母/渐变占位，不依赖网络也不留白
 //  · 交互：上滑/下滑（触摸+滚轮）切换视频、单击暂停/播放、双击飘红心点赞
 //  · 返回：由宿主 Avalonia 标题栏的统一返回按钮处理（覆盖层从标题栏下方开始，
@@ -20,6 +20,8 @@ namespace AvaloniaKit.Resources;
 // ══════════════════════════════════════════════════════════════════════════════
 public static class DouyinHtml
 {
+    public const string GoBackScript = "if (typeof window.douyinGoBack === 'function') window.douyinGoBack();";
+
     /// <summary>按初始状态生成页面（activeTab：0=关注 1=推荐；followsJson：[{"n":"名","a":"头像URL"},…]）</summary>
     public static string Build(int activeTab, string followsJson)
         => Template.Replace("__INIT_TAB__", activeTab.ToString())
@@ -36,9 +38,10 @@ public static class DouyinHtml
   html,body { width:100%; height:100%; overflow:hidden; background:#000;
               font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;
               user-select:none; -webkit-user-select:none; }
-  #stage { position:fixed; inset:0; background:#000; }
-  video { position:absolute; inset:0; width:100%; height:100%;
-          object-fit:contain; background:#000; transition:opacity .18s; }
+  #stage { position:fixed; inset:0; overflow:hidden; background:#000; touch-action:none; }
+  #videoTrack { position:absolute; inset:0; pointer-events:none; will-change:transform; }
+  #videoTrack video { position:absolute; left:0; width:100%; height:100%;
+                     object-fit:contain; background:#000; }
 
   /* 关注 Tab：顶部关注博主横条（Tab 本体在宿主 Avalonia 标题栏） */
   .fstrip { position:fixed; top:0; left:0; right:0; z-index:30; display:none;
@@ -55,7 +58,7 @@ public static class DouyinHtml
                 text-overflow:ellipsis; white-space:nowrap; }
   /* 关注 Tab 空状态引导 */
   .fempty { position:fixed; inset:0; z-index:15; display:none; flex-direction:column;
-            align-items:center; justify-content:center; gap:12px; color:#fff; }
+            align-items:center; justify-content:center; gap:12px; color:#fff; pointer-events:none; }
   .fempty .sub { color:#ffffff80; font-size:13px; }
 
   /* 右侧操作栏 */
@@ -92,16 +95,17 @@ public static class DouyinHtml
   .music .mq { white-space:nowrap; animation:mq 7s linear infinite; }
   @keyframes mq { 0%{transform:translateX(100%)} 100%{transform:translateX(-100%)} }
 
-  /* 进度条 */
-  .prog { position:fixed; left:0; right:0; bottom:0; height:2.5px; z-index:25; background:#ffffff22; }
+  /* 暂停时显示的进度条 */
+  .prog { position:fixed; left:0; right:0; bottom:0; height:3px; z-index:25; background:#ffffff44;
+          display:none; pointer-events:none; }
   .prog i { display:block; height:100%; width:0; background:#ffffffcc; }
 
   /* 加载/暂停/飘心 */
   .spin { position:fixed; left:50%; top:50%; z-index:26; width:34px; height:34px;
           margin:-17px 0 0 -17px; border-radius:50%; border:3px solid #ffffff30;
-          border-top-color:#fff; animation:spin 0.8s linear infinite; display:none; }
+          border-top-color:#fff; animation:spin 0.8s linear infinite; display:none; pointer-events:none; }
   .pauseIco { position:fixed; left:50%; top:50%; z-index:26; transform:translate(-50%,-50%);
-              font-size:64px; color:#ffffff90; display:none; text-shadow:0 2px 8px #0006; }
+              font-size:64px; color:#ffffff55; display:none; text-shadow:0 2px 8px #0004; pointer-events:none; }
   .heart { position:fixed; z-index:27; font-size:74px; color:#FE2C55; pointer-events:none;
            animation:pop 0.85s ease-out forwards; text-shadow:0 2px 10px #0005; }
   @keyframes pop { 0%{transform:scale(0) rotate(-14deg); opacity:0}
@@ -181,16 +185,17 @@ public static class DouyinHtml
                        transform:translateX(-50%); width:32px; height:2.5px;
                        background:#FACE15; border-radius:2px; }
   .p-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:2px; padding:2px; }
-  .p-cell { position:relative; aspect-ratio:3/4; min-height:140px; display:flex;
-            align-items:flex-end; padding:6px; overflow:hidden; }
+  .p-cell { position:relative; aspect-ratio:3/4; min-height:140px; overflow:hidden; border:0; }
   .p-cell img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-  .p-cell .pv { position:relative; z-index:1; color:#fff; font-size:12px;
-                text-shadow:0 1px 3px #000a; }
+  .work-viewer { position:fixed; inset:0; z-index:51; display:none; align-items:center;
+                 justify-content:center; background:#000; color:#fffc; }
+  .work-viewer.on { display:flex; }
+  .work-viewer img { max-width:100%; max-height:100%; object-fit:contain; }
 </style>
 </head>
 <body>
 <div id="stage">
-  <video id="vd" playsinline webkit-playsinline preload="auto"></video>
+  <div id="videoTrack"></div>
 </div>
 
 <div class="fstrip" id="fstrip"></div>
@@ -215,7 +220,7 @@ public static class DouyinHtml
   <div class="music">&#127926;<div class="mq" id="mq">创作的原声 - 抖音热门BGM</div></div>
 </div>
 
-<div class="prog"><i id="bar"></i></div>
+<div class="prog" id="progress"><i id="bar"></i></div>
 <div class="spin" id="spin"></div>
 <div class="pauseIco" id="pauseIco">&#9654;</div>
 <div class="toast" id="toast"></div>
@@ -228,7 +233,7 @@ public static class DouyinHtml
   <div class="sheet-input"><div class="fake-in">善语结善缘，恶语伤人心…</div><span>@</span><span>&#128522;</span></div>
 </div>
 
-<!-- 博主主页（返回由宿主标题栏统一按钮承担：主页打开时先关主页，否则退出模块） -->
+<!-- 宿主标题栏返回按顺序关闭作品预览、博主主页和信息流 -->
 <div class="profile" id="profilePage">
   <div class="p-cover"></div>
   <div class="p-head">
@@ -245,6 +250,9 @@ public static class DouyinHtml
   </div>
   <div class="p-tabs"><span class="on" id="pTabWorks">作品</span><span id="pTabLikes">喜欢</span></div>
   <div class="p-grid" id="pGrid"></div>
+</div>
+<div class="work-viewer" id="workViewer" role="dialog" aria-label="作品图片">
+  <span id="workStatus" role="status" hidden></span>
 </div>
 
 <script>
@@ -280,16 +288,19 @@ public static class DouyinHtml
                 '温柔告白 - 吉他版','旅途 - 纯音乐','初夏 - 钢琴曲',
                 '星空下 - 治愈系','慢摇时光 - Remix','清晨第一缕阳光 - BGM','热门神曲 - 卡点版'];
 
-  var vd = document.getElementById('vd'), bar = document.getElementById('bar');
+  var stage = document.getElementById('stage'), track = document.getElementById('videoTrack');
+  var progress = document.getElementById('progress'), bar = document.getElementById('bar');
   var spin = document.getElementById('spin'), pauseIco = document.getElementById('pauseIco');
   var toast = document.getElementById('toast');
-  var idx = 0, liked = false, toastTimer = 0;
-  var curWho = '小可爱';   // 当前视频作者（评论/主页共用）
+  var toastTimer = 0, retryTimer = 0;
+  var clips = [], clipLimit = 6, currentIndex = -1;
+  var drag = null, dragOffset = 0, settling = false, lastTap = 0;
 
   // ── 宿主注入的初始状态：Tab（0=关注 1=推荐）与已关注列表 [{n,a}] ──
   var isFollowTab = __INIT_TAB__ === 0;
   var follows = __INIT_FOLLOWS__;
-  var forcedAuthor = null;   // 点关注横条头像 → 下一条指定该博主
+
+  function currentClip(){ return clips[currentIndex]; }
 
   function isFollowed(name){
     for (var i = 0; i < follows.length; i++) if (follows[i].n === name) return true;
@@ -319,7 +330,6 @@ public static class DouyinHtml
     return 'https://q' + (1 + Math.floor(Math.random()*4)) +
            '.qlogo.cn/g?b=qq&nk=' + Math.floor(1e8 + Math.random()*2.4e9) + '&s=100';
   }
-  var curAvatar = '';   // 当前视频博主头像 URL（主页复用，与信息流一致）
 
   // ★ 不与上一次重复的随机选取（避免“同一博主连着刷”的重复感）
   function pickNoRepeat(a, last){
@@ -345,96 +355,157 @@ public static class DouyinHtml
     document.getElementById('fempty').style.display = on ? 'flex' : 'none';
     document.querySelector('.side').style.display = on ? 'none' : 'flex';
     document.querySelector('.info').style.display = on ? 'none' : 'block';
-    document.querySelector('.prog').style.display = on ? 'none' : 'block';
     if (on){
-      try { vd.pause(); vd.removeAttribute('src'); vd.load(); } catch(e){}
-      spin.style.display = 'none'; pauseIco.style.display = 'none';
+      clearTimeout(retryTimer);
+      while (clips.length) removeClip(clips.length - 1);
+      currentIndex = -1;
+      spin.style.display = 'none'; showPausedUi(false);
     }
   }
 
-  // 关注流选人：优先横条点选的博主，否则随机（避免连刷同一人）
-  function pickFollow(){
-    if (forcedAuthor){ var f = forcedAuthor; forcedAuthor = null; return f; }
-    if (follows.length === 1) return follows[0];
-    var v; do { v = follows[Math.floor(Math.random()*follows.length)]; } while (v.n === curWho);
-    return v;
+  function appendClip(author){
+    var previous = clips[clips.length - 1];
+    var prevName = previous && previous.name;
+    if (!author && isFollowTab){
+      var previousAuthor = follows.find(function(f){ return f.n === prevName; });
+      author = pickNoRepeat(follows, previousAuthor);
+    }
+    var video = document.createElement('video');
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
+    video.preload = 'auto';
+    var clip = {
+      video: video, name: author ? author.n : pickNoRepeat(names, prevName),
+      avatar: (author && author.a) || qqAvatar(), text: pick(texts), music: pick(musics),
+      likes: rndNum(), comments: rndNum(), favorites: rndNum(), shares: rndNum(), liked: false
+    };
+    ['loadeddata', 'canplay', 'waiting', 'play', 'playing', 'pause', 'timeupdate'].forEach(function(event){
+      video.addEventListener(event, function(){ updatePlayback(clip); });
+    });
+    video.addEventListener('ended', function(){ advanceIfFinished(clip); });
+    video.addEventListener('error', function(){
+      if (clip === currentClip()) scheduleRetry(clip);
+    });
+    video.style.top = (clips.length - currentIndex) * 100 + '%';
+    clips.push(clip);
+    track.appendChild(video);
+    video.src = nextApi() + '&_t=' + Date.now() + Math.floor(Math.random()*1000);
+    return clip;
   }
 
-  // ── 换一条视频（随机 API + 随机文案/数字；关注 Tab 只刷已关注博主） ──
-  function load(){
-    if (isFollowTab && follows.length === 0){ showEmpty(true); return; }
-    showEmpty(false);
-    liked = false;
-    var like = document.getElementById('btnLike');
-    like.classList.remove('liked');
-    document.getElementById('numLike').textContent = rndNum();
-    document.getElementById('numCmt').textContent  = rndNum();
-    document.getElementById('numFav').textContent  = rndNum();
-    document.getElementById('numShare').textContent= rndNum();
-    if (isFollowTab){
-      var f = pickFollow();
-      curWho = f.n;
-      curAvatar = f.a || qqAvatar();   // 关注流用收藏的头像，与关注时一致
-    } else {
-      curWho = pickNoRepeat(names, curWho);
-      curAvatar = qqAvatar();
-    }
-    document.getElementById('who').textContent = '@' + curWho;
-    // ★ 换人同步换头像：先露字母占位，图片加载成功后盖上（重置换号重试计数）
-    document.getElementById('avaTxt').textContent = curWho[0];
+  function removeClip(index){
+    var video = clips.splice(index, 1)[0].video;
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    video.remove();
+    if (index < currentIndex) currentIndex--;
+  }
+
+  function preloadNext(){
+    if (clips[currentIndex + 1]) return;
+    if (clips.length === clipLimit) removeClip(0);
+    appendClip();
+  }
+
+  function layoutClips(){
+    clips.forEach(function(clip, index){ clip.video.style.top = (index - currentIndex) * 100 + '%'; });
+    setDragOffset(0);
+  }
+
+  function renderClip(clip){
+    document.getElementById('btnLike').classList.toggle('liked', clip.liked);
+    document.getElementById('numLike').textContent = clip.likes;
+    document.getElementById('numCmt').textContent = clip.comments;
+    document.getElementById('numFav').textContent = clip.favorites;
+    document.getElementById('numShare').textContent = clip.shares;
+    document.getElementById('who').textContent = '@' + clip.name;
+    document.getElementById('avaTxt').textContent = clip.name[0];
     avaRetry = 0;
     var avaImg = document.getElementById('avaImg');
     avaImg.style.display = 'block';
-    avaImg.src = curAvatar;
+    avaImg.src = clip.avatar;
     syncFollowUi();
-    document.getElementById('txt').textContent = pick(texts);
-    document.getElementById('mq').textContent = '@' + curWho + ' ' + pick(musics);
-
-    spin.style.display = 'block';
-    pauseIco.style.display = 'none';
-    vd.style.opacity = 0;
-    bar.style.width = 0;
-    vd.src = nextApi() + '&_t=' + Date.now() + Math.floor(Math.random()*1000);
-    vd.load();
-    var p = vd.play();
-    if (p) p.catch(function(){ pauseIco.style.display = 'block'; spin.style.display = 'none'; });
+    document.getElementById('txt').textContent = clip.text;
+    document.getElementById('mq').textContent = '@' + clip.name + ' ' + clip.music;
+    updatePlayback(clip);
+    if (clip.video.error) scheduleRetry(clip);
   }
 
-  vd.addEventListener('canplay', function(){ spin.style.display = 'none'; vd.style.opacity = 1; });
+  function updatePlayback(clip){
+    if (clip !== currentClip()) return;
+    var video = clip.video;
+    spin.style.display = !video.error && video.readyState < (video.paused ? 2 : 3) ? 'block' : 'none';
+    showPausedUi(!settling && video.paused && !video.ended && !video.error && video.readyState >= 2);
+    bar.style.width = (Number.isFinite(video.duration) && video.duration > 0
+      ? video.currentTime / video.duration * 100 : 0) + '%';
+  }
+
+  function showPausedUi(paused){
+    var display = paused ? 'block' : 'none';
+    pauseIco.style.display = display;
+    progress.style.display = display;
+  }
+
+  function playClip(clip){
+    var playback = clip.video.play();
+    if (playback) playback.catch(function(){ updatePlayback(clip); });
+  }
+
+  function scheduleRetry(clip){
+    updatePlayback(clip);
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(function(){ advanceIfFinished(clip); }, 400);
+  }
+
+  function advanceIfFinished(clip){
+    if (clip && clip === currentClip() && !drag && !settling && !overlayOpen() &&
+        (clip.video.ended || clip.video.error)) settleFeed(1);
+  }
+
+  function showNewClip(author){
+    if (isFollowTab && follows.length === 0){ showEmpty(true); return; }
+    while (clips.length > currentIndex + 1) removeClip(clips.length - 1);
+    var clip = appendClip(author);
+    if (currentClip()){
+      settleFeed(1);
+      return;
+    }
+    currentIndex = 0;
+    showEmpty(false);
+    preloadNext();
+    layoutClips();
+    renderClip(clip);
+    playClip(clip);
+  }
+
   // ★ 随机 QQ 头像可能不存在：失败自动换号重试，多次仍失败才回退字母占位
   var avaRetry = 0;
   document.getElementById('avaImg').addEventListener('error', function(){
-    if (avaRetry < 2){ avaRetry++; curAvatar = qqAvatar(); this.src = curAvatar; }
+    var clip = currentClip();
+    if (!clip) return;
+    if (avaRetry < 2){ avaRetry++; clip.avatar = qqAvatar(); this.src = clip.avatar; }
     else this.style.display = 'none';
   });
   document.getElementById('pAvaImg').addEventListener('error', function(){
-    if (this.getAttribute('data-retry') !== '1'){
-      this.setAttribute('data-retry', '1');
-      curAvatar = qqAvatar();
-      this.src = curAvatar;
-    } else this.style.display = 'none';
-  });
-  vd.addEventListener('waiting', function(){ spin.style.display = 'block'; });
-  vd.addEventListener('playing', function(){ spin.style.display = 'none'; pauseIco.style.display = 'none'; vd.style.opacity = 1; });
-  vd.addEventListener('ended', load);
-  vd.addEventListener('error', function(){ setTimeout(load, 400); });
-  vd.addEventListener('timeupdate', function(){
-    if (vd.duration) bar.style.width = (vd.currentTime / vd.duration * 100) + '%';
+    this.style.display = 'none';
   });
 
   // ── 单击立即暂停/播放（零延迟跟手），双击飘心点赞 ──
-  var lastTap = 0;
   function heartAt(x, y){
     var h = document.createElement('div');
     h.className = 'heart'; h.textContent = '\u2764';
     h.style.left = (x - 37) + 'px'; h.style.top = (y - 48) + 'px';
     document.body.appendChild(h);
     setTimeout(function(){ h.remove(); }, 900);
-    if (!liked){ liked = true; document.getElementById('btnLike').classList.add('liked'); }
+    currentClip().liked = true;
+    document.getElementById('btnLike').classList.add('liked');
   }
   function togglePlay(){
-    if (vd.paused){ vd.play(); pauseIco.style.display = 'none'; }
-    else { vd.pause(); pauseIco.style.display = 'block'; }
+    var clip = currentClip();
+    if (clip.video.paused) playClip(clip);
+    else clip.video.pause();
+    updatePlayback(clip);
   }
   function onTap(x, y){
     var now = Date.now();
@@ -448,51 +519,146 @@ public static class DouyinHtml
     togglePlay();                      // ★ 单击立即生效，不再等双击判定延迟
   }
 
-  // ── 手势：触摸上/下滑切换；滚轮切换（桌面/网页）──
-  var ty = 0, tx = 0, moved = false, lastTouchTime = 0;
-  document.addEventListener('touchstart', function(e){
-    ty = e.touches[0].clientY; tx = e.touches[0].clientX; moved = false;
-  }, {passive:true});
-  document.addEventListener('touchmove', function(){ moved = true; }, {passive:true});
-  document.addEventListener('touchend', function(e){
-    lastTouchTime = Date.now();                    // ★ 屏蔽随后的合成 click，防重复触发
-    if (overlayOpen()) return;                     // 弹层内滑动不切视频
-    var dy = e.changedTouches[0].clientY - ty;
-    var dx = e.changedTouches[0].clientX - tx;
-    if (Math.abs(dy) > 60 && Math.abs(dy) > Math.abs(dx)){
-      load();                            // 上滑/下滑都切下一条（源为随机流）
-    } else if (!moved){
-      var t = e.target;
-      if (!t.closest('.side') && !t.closest('.fstrip') && !t.closest('.info') && !t.closest('.fempty')) onTap(tx, ty);
+  // ── 手势：同一轨道承载当前和相邻视频，拖动时跟手，松手时吸附 ──
+  function trackTransform(offset){ return 'translate3d(0,' + offset * 100 + '%,0)'; }
+
+  function setDragOffset(offset){
+    dragOffset = offset;
+    track.style.transform = trackTransform(offset);
+  }
+
+  function settleFeed(direction){
+    if (settling) return;
+    var next = direction && clips[currentIndex + direction];
+    var from = dragOffset, to = next ? -direction : 0;
+    var duration = 240, finishTimer = 0;
+    settling = true;
+    if (next){
+      clearTimeout(retryTimer);
+      lastTap = 0;
+      showPausedUi(false);
+      currentClip().video.pause();
+      // 触屏上利用松手事件的播放权限。先暂停上一条，避免声音重叠。
+      playClip(next);
     }
-  }, {passive:true});
+    function finish(){
+      clearTimeout(finishTimer);
+      track.removeEventListener('transitionend', finish);
+      track.style.transition = '';
+      if (next){
+        currentIndex += direction;
+        preloadNext();
+      }
+      layoutClips();
+      settling = false;
+      var clip = currentClip();
+      if (next) renderClip(clip);
+      else if (clip.video.error) scheduleRetry(clip);
+      else {
+        updatePlayback(clip);
+        advanceIfFinished(clip);
+      }
+    }
+    if (from === to || window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      finish();
+      return;
+    }
+    // 先提交手指松开时的位置，再让 CSS 把轨道补间到落点。
+    track.getBoundingClientRect();
+    track.addEventListener('transitionend', finish);
+    track.style.transition = 'transform ' + duration + 'ms cubic-bezier(.2,.75,.25,1)';
+    setDragOffset(to);
+    finishTimer = setTimeout(finish, duration + 60);
+  }
 
-  var wheelLock = 0;
-  document.addEventListener('wheel', function(e){
-    if (overlayOpen()) return;
-    var now = Date.now();
-    if (now - wheelLock < 700) return;
-    if (Math.abs(e.deltaY) > 40){ wheelLock = now; load(); }
-  }, {passive:true});
-
-  // 鼠标单双击（桌面 WebView / 浏览器）
-  document.addEventListener('click', function(e){
-    // ★ 触屏设备：touchend 已处理，忽略浏览器补发的合成 click（否则暂停会被抵消）
-    if (Date.now() - lastTouchTime < 600) return;
-    if (overlayOpen()) return;
-    if (e.target.closest('.side') || e.target.closest('.fstrip') ||
-        e.target.closest('.info') || e.target.closest('.sheet') ||
-        e.target.closest('.profile') || e.target.closest('.mask') ||
-        e.target.closest('.fempty')) return;
-    onTap(e.clientX, e.clientY);
+  stage.addEventListener('pointerdown', function(e){
+    if (!e.isPrimary || e.button !== 0 || drag || settling || overlayOpen()) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, axis: '' };
+    stage.setPointerCapture(e.pointerId);
   });
+
+  function moveDrag(e){
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.axis && Math.max(Math.abs(dx), Math.abs(dy)) >= 8)
+      drag.axis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
+    if (drag.axis !== 'y' || !currentClip()) return;
+    var offset = Math.max(-1, Math.min(1, dy / stage.clientHeight));
+    var direction = dy < 0 ? 1 : -1;
+    setDragOffset(clips[currentIndex + direction] ? offset : offset * .12);
+  }
+
+  stage.addEventListener('pointermove', function(e){
+    if (drag && e.pointerId === drag.id) moveDrag(e);
+  });
+
+  stage.addEventListener('pointerup', function(e){
+    if (!drag || e.pointerId !== drag.id) return;
+    moveDrag(e);
+    var gesture = drag;
+    drag = null;
+    var clip = currentClip();
+    if (gesture.axis){
+      var horizontal = gesture.axis === 'x';
+      var offset = horizontal ? e.clientX - gesture.x : e.clientY - gesture.y;
+      var distance = Math.abs(offset);
+      var extent = horizontal ? stage.clientWidth : stage.clientHeight;
+      var flick = distance >= 36 && e.timeStamp - gesture.time < 220;
+      var commit = flick || distance >= Math.min(120, extent * .2);
+      if (horizontal){
+        if (!commit || !switchTabBySwipe(offset)) advanceIfFinished(clip);
+      } else if (clip){
+        settleFeed(commit ? (offset < 0 ? 1 : -1) : 0);
+      }
+    } else if (clip){
+      onTap(e.clientX, e.clientY);
+    }
+  });
+
+  function switchTabBySwipe(offset){
+    // 推荐页左滑到关注，关注页右滑回推荐。
+    if (isFollowTab ? offset <= 0 : offset >= 0) return false;
+    sendHost('app://tab?index=' + (isFollowTab ? '1' : '0'));
+    return true;
+  }
+
+  function cancelDrag(e){
+    if (!drag || drag.id !== e.pointerId) return;
+    drag = null;
+    if (currentClip()) settleFeed(0);
+  }
+  stage.addEventListener('pointercancel', cancelDrag);
+  stage.addEventListener('lostpointercapture', cancelDrag);
+
+  var wheelDelta = 0, wheelIdle = 0, wheelUsed = false, wheelAxis = '';
+  document.addEventListener('wheel', function(e){
+    if (overlayOpen() || e.target.closest('.fstrip')) return;
+    var axis = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? 'x' : 'y';
+    if (axis === 'y' && !currentClip()) return;
+    e.preventDefault();
+    clearTimeout(wheelIdle);
+    wheelIdle = setTimeout(function(){ wheelDelta = 0; wheelUsed = false; }, 180);
+    if (drag || settling || wheelUsed) return;
+    if (wheelAxis !== axis){ wheelAxis = axis; wheelDelta = 0; }
+    var extent = axis === 'x' ? stage.clientWidth : stage.clientHeight;
+    var unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? extent : 1;
+    wheelDelta += (axis === 'x' ? e.deltaX : e.deltaY) * unit;
+    if (Math.abs(wheelDelta) < 40) return;
+    wheelUsed = true;
+    if (axis === 'x') switchTabBySwipe(-wheelDelta);
+    else settleFeed(wheelDelta > 0 ? 1 : -1);
+  }, {passive:false});
+
+  document.addEventListener('click', function(e){
+    if (drag || settling) e.stopPropagation();
+  }, true);
 
   // ── 右侧操作 ──
   document.getElementById('btnLike').addEventListener('click', function(e){
     e.stopPropagation();
-    liked = !liked;
-    this.classList.toggle('liked', liked);
-    if (liked) heartAt(window.innerWidth - 80, window.innerHeight - 300);
+    var clip = currentClip();
+    clip.liked = !clip.liked;
+    this.classList.toggle('liked', clip.liked);
+    if (clip.liked) heartAt(window.innerWidth - 80, window.innerHeight - 300);
   });
   Array.prototype.forEach.call(document.querySelectorAll('.act'), function(el){
     if (el.id === 'btnLike' || el.id === 'btnCmt') return;
@@ -551,6 +717,7 @@ public static class DouyinHtml
   function closeComments(){
     document.getElementById('cmtMask').classList.remove('on');
     document.getElementById('cmtSheet').classList.remove('on');
+    advanceIfFinished(currentClip());
   }
   document.getElementById('btnCmt').addEventListener('click', function(e){
     e.stopPropagation(); openComments();
@@ -564,77 +731,133 @@ public static class DouyinHtml
               '一起发现好玩的事物吧｜合作请私信'];
   var gridColors = ['#2E3350','#503048','#2C4638','#4A3A2A','#31425C','#452F2F',
                     '#3B2F52','#2F4A4A','#523F2C'];
+  var authorProfiles = new Map();
+  var profilePage = document.getElementById('profilePage');
+  var workViewer = document.getElementById('workViewer'), workStatus = document.getElementById('workStatus');
+  var resumeAfterProfile = false;
+
+  function getAuthorProfile(name){
+    if (!authorProfiles.has(name)){
+      authorProfiles.set(name, {
+        id: 'dy' + Math.floor(Math.random()*90000000+10000000),
+        likes: rndNum(), following: Math.floor(Math.random()*500+20), fans: rndNum(), bio: pick(bios),
+        workCount: 9 + Math.floor(Math.random()*4), likedCount: 9 + Math.floor(Math.random()*4)
+      });
+    }
+    return authorProfiles.get(name);
+  }
 
   function openProfile(){
-    // ★ 主页头像与信息流头像保持同一张（失败自动换号重试一次后回退字母占位）
-    document.getElementById('pAvaTxt').textContent = curWho[0];
+    var clip = currentClip();
+    var profile = getAuthorProfile(clip.name);
+    document.getElementById('pAvaTxt').textContent = clip.name[0];
     var pImg = document.getElementById('pAvaImg');
-    pImg.removeAttribute('data-retry');
     pImg.style.display = 'block';
-    pImg.src = curAvatar || qqAvatar();
-    document.getElementById('pName').textContent = '@' + curWho;
-    document.getElementById('pId').textContent =
-      '抖音号：dy' + Math.floor(Math.random()*90000000+10000000);
-    document.getElementById('pLikes').textContent = rndNum();
-    document.getElementById('pFollow').textContent = Math.floor(Math.random()*500+20);
-    document.getElementById('pFans').textContent = rndNum();
-    document.getElementById('pBio').textContent = pick(bios);
-    syncFollowUi();   // 关注按钮反映真实关注状态
-    buildGrid();
-    document.getElementById('profilePage').classList.add('on');
-    sendHost('app://profile?open=1&t=' + Date.now());   // ★ 宿主据此让标题栏返回先关主页
-    vd.pause(); pauseIco.style.display = 'none';   // 进主页暂停播放
+    pImg.src = clip.avatar;
+    document.getElementById('pName').textContent = '@' + clip.name;
+    document.getElementById('pId').textContent = '抖音号：' + profile.id;
+    document.getElementById('pLikes').textContent = profile.likes;
+    document.getElementById('pFollow').textContent = profile.following;
+    document.getElementById('pFans').textContent = profile.fans;
+    document.getElementById('pBio').textContent = profile.bio;
+    syncFollowUi();
+    showProfileTab(true);
+    profilePage.scrollTop = 0;
+    profilePage.classList.add('on');
+    resumeAfterProfile = !clip.video.paused && !clip.video.ended;
+    clip.video.pause();
+    sendHost('app://profile?open=1&t=' + Date.now());
   }
+
   function closeProfile(){
-    document.getElementById('profilePage').classList.remove('on');
+    profilePage.classList.remove('on');
+    var clip = currentClip();
+    if (clip && resumeAfterProfile) playClip(clip);
+    resumeAfterProfile = false;
     sendHost('app://profile?open=0&t=' + Date.now());
-    if (vd.paused){ vd.play(); }                    // 返回续播
   }
-  function buildGrid(){
+
+  function showProfileTab(works){
+    document.getElementById('pTabWorks').classList.toggle('on', works);
+    document.getElementById('pTabLikes').classList.toggle('on', !works);
+    var name = currentClip().name;
+    var profile = getAuthorProfile(name);
+    var count = works ? profile.workCount : profile.likedCount;
+    var album = encodeURIComponent('dy-' + name + (works ? '-works-' : '-likes-'));
     var grid = document.getElementById('pGrid');
-    grid.innerHTML = '';
-    var n = 9 + Math.floor(Math.random()*4);
-    for (var i = 0; i < n; i++){
-      var cell = document.createElement('div');
+    grid.textContent = '';
+    for (var i = 0; i < count; i++){
+      var cell = document.createElement('button');
+      cell.type = 'button';
       cell.className = 'p-cell';
-      cell.style.background =
-        'linear-gradient(160deg,' + pick(gridColors) + ',' + pick(gridColors) + ')';
-      // ★ 真实预览图：picsum seed 永不 404；加载失败移除露出渐变占位
-      cell.innerHTML =
-        '<img src="https://picsum.photos/seed/dy' + Math.floor(Math.random()*100000) +
-        '/240/320" alt="" loading="lazy" onerror="this.remove()"/>' +
-        '<span class="pv">&#9654; ' + rndNum() + '</span>';
-      cell.addEventListener('click', function(){ closeProfile(); load(); });
+      cell.setAttribute('aria-label', '查看图片 ' + (i + 1));
+      cell.style.backgroundColor = gridColors[i % gridColors.length];
+      var thumbnail = document.createElement('img');
+      thumbnail.alt = '';
+      thumbnail.loading = 'lazy';
+      thumbnail.src = 'https://picsum.photos/seed/' + album + i + '/480/640';
+      thumbnail.addEventListener('error', function(){ this.style.display = 'none'; });
+      cell.addEventListener('click', function(){ openWork(this.firstElementChild.src); });
+      cell.appendChild(thumbnail);
       grid.appendChild(cell);
     }
   }
+
+  function openWork(url){
+    var image = document.createElement('img');
+    image.alt = '作品图片';
+    image.hidden = true;
+    workStatus.textContent = '正在加载图片…';
+    workStatus.hidden = false;
+    image.addEventListener('load', function(){
+      if (!image.isConnected) return;
+      image.hidden = false;
+      workStatus.hidden = true;
+    });
+    image.addEventListener('error', function(){
+      if (image.isConnected) workStatus.textContent = '图片加载失败';
+    });
+    workViewer.appendChild(image);
+    workViewer.classList.add('on');
+    image.src = url;
+  }
+
+  function closeWork(){
+    workViewer.classList.remove('on');
+    var image = workViewer.querySelector('img');
+    if (image) image.remove();
+  }
+
+  window.douyinGoBack = function(){
+    if (workViewer.classList.contains('on')) closeWork();
+    else if (profilePage.classList.contains('on')) closeProfile();
+  };
+
   document.getElementById('pFollowBtn').addEventListener('click', function(){
-    if (isFollowed(curWho)) doUnfollow(curWho); else doFollow();
+    var name = currentClip().name;
+    if (isFollowed(name)) doUnfollow(name); else doFollow();
   });
   document.getElementById('pTabWorks').addEventListener('click', function(){
-    this.classList.add('on');
-    document.getElementById('pTabLikes').classList.remove('on');
-    buildGrid();
+    if (!this.classList.contains('on')) showProfileTab(true);
   });
   document.getElementById('pTabLikes').addEventListener('click', function(){
-    this.classList.add('on');
-    document.getElementById('pTabWorks').classList.remove('on');
-    buildGrid();
+    if (!this.classList.contains('on')) showProfileTab(false);
   });
 
   // ══ 关注：本地状态同步 + 上报宿主持久化 ══════════════════════
   function syncFollowUi(){
-    var on = isFollowed(curWho);
+    var on = isFollowed(currentClip().name);
     document.getElementById('plusBtn').style.display = on ? 'none' : 'block';
     var btn = document.getElementById('pFollowBtn');
     btn.classList.toggle('done', on);
     btn.textContent = on ? '已关注' : '+ 关注';
   }
   function doFollow(){
-    if (isFollowed(curWho)) return;
-    follows.push({ n: curWho, a: curAvatar });
-    sendHost('app://follow?n=' + encodeURIComponent(curWho) +
-             '&a=' + encodeURIComponent(curAvatar) + '&t=' + Date.now());
+    var clip = currentClip();
+    if (isFollowed(clip.name)) return;
+    follows.push({ n: clip.name, a: clip.avatar });
+    sendHost('app://follow?n=' + encodeURIComponent(clip.name) +
+             '&a=' + encodeURIComponent(clip.avatar) + '&t=' + Date.now());
     showToast('关注成功');
     syncFollowUi(); renderStrip();
   }
@@ -645,11 +868,17 @@ public static class DouyinHtml
     showToast('已取消关注');
     syncFollowUi(); renderStrip();
     // 关注 Tab 取消最后一个关注 → 收起主页并显示空状态引导
-    if (isFollowTab && follows.length === 0){
-      document.getElementById('profilePage').classList.remove('on');
-      sendHost('app://profile?open=0&t=' + Date.now());
+    if (!isFollowTab) return;
+    if (follows.length === 0){
       showEmpty(true);
+      closeProfile();
+      return;
     }
+    for (var index = clips.length - 1; index >= 0; index--){
+      if (index !== currentIndex && clips[index].name === name) removeClip(index);
+    }
+    preloadNext();
+    layoutClips();
   }
   // 关注 Tab 顶部横条：展示全部已关注博主，点头像刷该博主的视频
   function renderStrip(){
@@ -664,14 +893,14 @@ public static class DouyinHtml
         (f.a ? '<img src="' + f.a + '" alt="" onerror="this.remove()"/>' : '') +
         '</div><div class="fn">' + f.n + '</div>';
       d.addEventListener('click', function(e){
-        e.stopPropagation(); forcedAuthor = f; load();
+        e.stopPropagation(); showNewClip(f);
       });
       strip.appendChild(d);
     });
   }
 
   renderStrip();
-  load();
+  showNewClip();
 })();
 </script>
 </body>

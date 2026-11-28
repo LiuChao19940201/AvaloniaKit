@@ -16,6 +16,7 @@ public partial class BrowserDouyinService : IDouyinService
 {
     [JSImport("douyinShow", "douyin")] private static partial void JsShow(string html, double topPx);
     [JSImport("douyinHide", "douyin")] private static partial void JsHide();
+    [JSImport("douyinGoBackInOverlay", "douyin")] private static partial void JsGoBackInOverlay();
 
     [JSImport("douyinSetExitCallback", "douyin")]
     private static partial void JsSetExitCallback(
@@ -38,4 +39,6 @@ public partial class BrowserDouyinService : IDouyinService
     public void Show(string html, double topOffsetDip) => JsShow(html, topOffsetDip);
 
     public void Hide() => JsHide();
+
+    public void GoBackInOverlay() => JsGoBackInOverlay();
 }

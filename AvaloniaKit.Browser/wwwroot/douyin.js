@@ -39,6 +39,10 @@ export function douyinHide() {
     }
 }
 
+export function douyinGoBackInOverlay() {
+    _overlay?.firstElementChild?.contentWindow?.douyinGoBack?.();
+}
+
 export function douyinSetExitCallback(cb) {
     _onExit = cb;
 }
@@ -48,7 +52,7 @@ export function douyinSetMessageCallback(cb) {
 }
 
 function onMessage(e) {
-    if (typeof e.data !== 'string') return;
+    if (e.source !== _overlay?.firstElementChild?.contentWindow || typeof e.data !== 'string') return;
     if (e.data === 'douyin-exit' && _onExit) _onExit();
     else if (e.data.startsWith('douyin-msg:') && _onMessage)
         _onMessage(e.data.substring('douyin-msg:'.length));

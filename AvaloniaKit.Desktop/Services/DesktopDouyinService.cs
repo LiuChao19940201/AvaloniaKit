@@ -2,10 +2,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
+using AvaloniaKit.Resources;
 using AvaloniaKit.Services;
 using Microsoft.Web.WebView2.Core;
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
 namespace AvaloniaKit.Desktop.Services;
@@ -126,6 +128,19 @@ public class DesktopDouyinService : IDouyinService
                 _controller = null;
             }
         });
+    }
+
+    public void GoBackInOverlay() => _ = GoBackInOverlayAsync();
+
+    private async Task GoBackInOverlayAsync()
+    {
+        try
+        {
+            if (_controller?.CoreWebView2 is { } webView)
+                await webView.ExecuteScriptAsync(DouyinHtml.GoBackScript);
+        }
+        catch (InvalidOperationException) { /* 返回时 WebView 可能已关闭。 */ }
+        catch (COMException) { /* WebView2 可能已退出。 */ }
     }
 
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)

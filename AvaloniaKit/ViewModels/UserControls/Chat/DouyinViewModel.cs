@@ -53,6 +53,7 @@ public partial class DouyinViewModel : PageViewModelBase, ISubPageViewModel
 
     private bool _hooked;
     private bool _followsLoaded;
+    private bool _isOpen;
     private bool _profileOpen;   // HTML 内博主主页是否打开（决定标题栏返回的语义）
     private readonly List<(string Name, string Avatar)> _follows = new();
 
@@ -67,6 +68,7 @@ public partial class DouyinViewModel : PageViewModelBase, ISubPageViewModel
     {
         HasService = _douyin != null;
         if (_douyin == null) return;
+        _isOpen = true;
 
         if (!_hooked)
         {
@@ -82,7 +84,8 @@ public partial class DouyinViewModel : PageViewModelBase, ISubPageViewModel
     {
         _profileOpen = false;
         await EnsureFollowsLoadedAsync();
-        _douyin?.Show(DouyinHtml.Build(ActiveTab, BuildFollowsJson()), TopOffsetDip);
+        if (_isOpen)
+            _douyin?.Show(DouyinHtml.Build(ActiveTab, BuildFollowsJson()), TopOffsetDip);
     }
 
     // ── 标题栏 关注/推荐 切换：重建覆盖层（随机流重建无感知成本）──────────────
@@ -110,6 +113,11 @@ public partial class DouyinViewModel : PageViewModelBase, ISubPageViewModel
         var (action, args) = ParseAppUri(uri);
         switch (action)
         {
+            case "tab" when _isOpen && !_profileOpen:
+                if (args.TryGetValue("index", out var tab) && (tab is "0" or "1"))
+                    SwitchTab(tab);
+                break;
+
             case "follow":
                 string name = args.GetValueOrDefault("n", "");
                 if (name.Length == 0) return;
@@ -125,7 +133,7 @@ public partial class DouyinViewModel : PageViewModelBase, ISubPageViewModel
                 break;
 
             // 博主主页开/关：标题栏返回据此先关主页而非退出模块
-            case "profile":
+            case "profile" when _isOpen:
                 _profileOpen = args.GetValueOrDefault("open", "") == "1";
                 break;
         }
@@ -209,14 +217,13 @@ public partial class DouyinViewModel : PageViewModelBase, ISubPageViewModel
     [RelayCommand]
     private void GoBack()
     {
-        // ★ 博主主页打开时：返回键先“关主页回信息流”（重建覆盖层），不退出模块；
-        //   HTML 内不再自绘主页返回按钮，四端统一走标题栏/系统返回手势
+        // 作品预览与博主主页在当前覆盖层内返回，保留视频和播放位置。
         if (_profileOpen && _douyin != null)
         {
-            _douyin.Hide();
-            _ = ShowOverlayAsync();
+            _douyin.GoBackInOverlay();
             return;
         }
+        _isOpen = false;
         _douyin?.Hide();
         WeakReferenceMessenger.Default.Send(new NavigateBackFromDouyinMessage());
     }

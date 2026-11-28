@@ -23,6 +23,9 @@ public interface IDouyinService
     /// <summary>移除覆盖层并释放资源</summary>
     void Hide();
 
+    /// <summary>在当前覆盖层内返回上一层，保留信息流和播放位置。</summary>
+    void GoBackInOverlay();
+
     /// <summary>用户在 HTML 内点击返回（可能来自后台线程，需自行调度回 UI 线程）</summary>
     event EventHandler? ExitRequested;
 
