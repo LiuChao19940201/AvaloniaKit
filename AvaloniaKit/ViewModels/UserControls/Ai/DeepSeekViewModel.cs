@@ -27,7 +27,8 @@ namespace AvaloniaKit.ViewModels.UserControls.Ai;
 /// </summary>
 public partial class DeepSeekViewModel : PageViewModelBase, ISubPageViewModel, INavigationAware
 {
-    private const string SettingsStorageKey = "deepseek_settings_v2";
+    private const string SettingsStorageKey = "deepseek_settings_v3";
+    private const string LegacyV2StorageKey = "deepseek_settings_v2";
     private const string LegacySettingsStorageKey = "deepseek_settings_v1";
     private const int WaveBarCount = 24;
 
@@ -161,7 +162,7 @@ public partial class DeepSeekViewModel : PageViewModelBase, ISubPageViewModel, I
     private bool _isSettingsDrawerOpen;
 
     [ObservableProperty]
-    private string _selectedKeyId = DeepSeekSettingsState.DefaultKeyId;
+    private string _selectedKeyId = "";
 
     [ObservableProperty]
     private string _editingKeyName = "";
@@ -185,7 +186,7 @@ public partial class DeepSeekViewModel : PageViewModelBase, ISubPageViewModel, I
     private string _selectedVoiceId = DeepSeekSettingsState.DefaultVoiceId;
 
     public string ActiveKeyDisplayName =>
-        ApiKeys.FirstOrDefault(k => k.Id == SelectedKeyId)?.Name ?? "默认 DeepSeek Key";
+        ApiKeys.FirstOrDefault(k => k.Id == SelectedKeyId)?.Name ?? "未配置";
 
     public string ActiveVoiceDisplayName =>
         AvailableVoices.FirstOrDefault(v => v.Id == SelectedVoiceId)?.Name ?? "默认音色";
@@ -979,6 +980,7 @@ public partial class DeepSeekViewModel : PageViewModelBase, ISubPageViewModel, I
 
         RefreshApiKeyList();
         OnPropertyChanged(nameof(ActiveKeyDisplayName));
+        NotifyConnectionStatus();
         _ = SaveSettingsAsync();
         ShowToast("API Key 已保存");
     }
@@ -986,33 +988,22 @@ public partial class DeepSeekViewModel : PageViewModelBase, ISubPageViewModel, I
     [RelayCommand]
     private void AddNewApiKey()
     {
-        var index = _settings.Keys.Count + 1;
-        var item = new DeepSeekApiKeyItem
-        {
-            Id = Guid.NewGuid().ToString("N"),
-            Name = $"自定义 Key {index}",
-            ApiKey = ""
-        };
-        _settings.Keys.Add(item);
-        _settings.SelectedKeyId = item.Id;
-        SelectedKeyId = item.Id;
-        RefreshApiKeyList();
-        SyncEditorFromSelectedKey();
+        SelectedKeyId = "";
+        EditingKeyName = "";
+        EditingKeyValue = "";
         IsKeyPlainVisible = true;
-        KeyTestStatusText = "请填写新的 Key 后点击保存";
+        KeyTestStatusText = "请输入名称与 API Key 后点击保存";
         OnPropertyChanged(nameof(ActiveKeyDisplayName));
-        _ = SaveSettingsAsync();
     }
 
     [RelayCommand]
     private void DeleteApiKey(DeepSeekApiKeyItem? item)
     {
         var target = item ?? _settings.Keys.FirstOrDefault(k => k.Id == SelectedKeyId);
-        if (target == null) return;
-
-        if (_settings.Keys.Count <= 1)
+        if (target == null)
         {
-            ShowToast("至少保留一个 API Key");
+            EditingKeyName = "";
+            EditingKeyValue = "";
             return;
         }
 
@@ -1021,7 +1012,9 @@ public partial class DeepSeekViewModel : PageViewModelBase, ISubPageViewModel, I
         SelectedKeyId = _settings.SelectedKeyId;
         RefreshApiKeyList();
         SyncEditorFromSelectedKey();
+        KeyTestStatusText = "";
         OnPropertyChanged(nameof(ActiveKeyDisplayName));
+        NotifyConnectionStatus();
         _ = SaveSettingsAsync();
         ShowToast("已删除该 API Key");
     }
@@ -1141,14 +1134,19 @@ public partial class DeepSeekViewModel : PageViewModelBase, ISubPageViewModel, I
                 return;
             }
 
-            // 从旧版 v1 迁移：保留用户保存的 Key 与音色，同时启用默认自动语音播报
-            var legacyJson = await _localData.LoadSettingAsync(LegacySettingsStorageKey);
-            if (!string.IsNullOrWhiteSpace(legacyJson))
+            // 从 v2 / v1 迁移：保留音色偏好并开启自动语音播报，彻底清空历史缓存的旧 Key
+            var legacyRaw = await _localData.LoadSettingAsync(LegacyV2StorageKey)
+                            ?? await _localData.LoadSettingAsync(LegacySettingsStorageKey);
+            if (!string.IsNullOrWhiteSpace(legacyRaw))
             {
-                var migrated = DeepSeekSettingsState.FromJson(legacyJson);
+                var old = DeepSeekSettingsState.FromJson(legacyRaw);
+                var migrated = DeepSeekSettingsState.CreateDefault();
+                migrated.SelectedVoiceId = old.SelectedVoiceId;
                 migrated.AutoSpeak = true;
                 ApplySettingsToUi(migrated);
                 await _localData.SaveSettingAsync(SettingsStorageKey, migrated.ToJson());
+                await _localData.SaveSettingAsync(LegacyV2StorageKey, "");
+                await _localData.SaveSettingAsync(LegacySettingsStorageKey, "");
             }
         }
         catch { }
@@ -1187,6 +1185,13 @@ public partial class DeepSeekViewModel : PageViewModelBase, ISubPageViewModel, I
         SyncEditorFromSelectedKey();
         OnPropertyChanged(nameof(ActiveKeyDisplayName));
         OnPropertyChanged(nameof(ActiveVoiceDisplayName));
+        NotifyConnectionStatus();
+    }
+
+    private void NotifyConnectionStatus()
+    {
+        bool configured = _settings.Keys.Any(k => !string.IsNullOrWhiteSpace(k.ApiKey));
+        WeakReferenceMessenger.Default.Send(new DeepSeekConnectionStatusChangedMessage(configured));
     }
 
     private void SyncVoicesFromService()

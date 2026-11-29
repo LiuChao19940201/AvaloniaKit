@@ -19,11 +19,14 @@
 		<u-semi:UrsaSemiTheme Locale="zh-CN"/>
 		<semi:SemiPopupAnimations />
 
-		<!--控件缩放-->
-		<Style Selector="Button:pointerover,Border#border1:pointerover,Border#border2:pointerover">
+		<!--按下反馈（禁止在 :pointerover 缩水，避免鼠标放在按钮边缘时反复进入/离开导致高频抖动）-->
+		<Style Selector="Button">
+			<Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+		</Style>
+		<Style Selector="Button:pressed">
 			<Setter Property="RenderTransform">
 				<Setter.Value>
-					<ScaleTransform ScaleX="0.9" ScaleY="0.9" />
+					<ScaleTransform ScaleX="0.98" ScaleY="0.98" />
 				</Setter.Value>
 			</Setter>
 		</Style>

@@ -19,6 +19,7 @@ public class DeepSeekAiTests
     public void SettingsSerialization_RoundTrip_PreservesKeysAndVoice()
     {
         var state = DeepSeekSettingsState.CreateDefault();
+        Assert.Empty(state.Keys);
         state.Keys.Add(new DeepSeekApiKeyItem
         {
             Id = "custom-1",
@@ -35,9 +36,8 @@ public class DeepSeekAiTests
         Assert.Equal("custom-1", restored.SelectedKeyId);
         Assert.Equal("MSTTS_V110_zhCN_KangkangM", restored.SelectedVoiceId);
         Assert.True(restored.AutoSpeak);
-        Assert.Equal(2, restored.Keys.Count);
-        Assert.Equal(DeepSeekSettingsState.DefaultApiKey, restored.Keys[0].ApiKey);
-        Assert.Equal("sk-test-1234567890", restored.Keys[1].ApiKey);
+        Assert.Single(restored.Keys);
+        Assert.Equal("sk-test-1234567890", restored.Keys[0].ApiKey);
     }
 
     [Fact]
@@ -84,7 +84,19 @@ public class DeepSeekAiTests
 
         Assert.NotEmpty(aiHub.Providers);
         Assert.Equal(AiProviderKind.DeepSeek, aiHub.Providers[0].Kind);
+        // 未配置 Key 时显示“未接入”，配置后动态变为“已接入”，删除后恢复“未接入”
+        Assert.False(aiHub.Providers[0].IsAvailable);
+        Assert.Equal("未接入", aiHub.Providers[0].BadgeText);
+
+        deepSeek.EditingKeyName = "测试 Key";
+        deepSeek.EditingKeyValue = "sk-dynamic-status-check";
+        deepSeek.SaveCurrentApiKeyCommand.Execute(null);
         Assert.True(aiHub.Providers[0].IsAvailable);
+        Assert.Equal("已接入", aiHub.Providers[0].BadgeText);
+
+        deepSeek.DeleteApiKeyCommand.Execute(null);
+        Assert.False(aiHub.Providers[0].IsAvailable);
+        Assert.Equal("未接入", aiHub.Providers[0].BadgeText);
 
         mainVm.SwitchToAiCommand.Execute(null);
         Assert.Same(aiHub, mainVm.CurrentPage);
@@ -109,31 +121,36 @@ public class DeepSeekAiTests
             null,
             voice);
 
-        Assert.Single(vm.ApiKeys);
+        Assert.Empty(vm.ApiKeys);
         Assert.Empty(DeepSeekSettingsState.DefaultApiKey);
-        Assert.Equal(DeepSeekSettingsState.DefaultApiKey, vm.EditingKeyValue);
+        Assert.Equal("", vm.EditingKeyValue);
         Assert.True(vm.IsAutoSpeakEnabled);
         Assert.True(vm.AvailableVoices.Count >= 3);
 
         vm.AddNewApiKeyCommand.Execute(null);
-        vm.EditingKeyName = "备用 Key";
+        vm.EditingKeyName = "我的 Key";
         vm.EditingKeyValue = "sk-backup-999999";
         vm.SaveCurrentApiKeyCommand.Execute(null);
 
         var targetVoice = vm.AvailableVoices[2];
         vm.SelectVoiceCommand.Execute(targetVoice);
 
-        Assert.Equal(2, vm.ApiKeys.Count);
+        Assert.Single(vm.ApiKeys);
         Assert.Equal(targetVoice.Id, vm.SelectedVoiceId);
         Assert.Equal(targetVoice.Id, voice.CurrentVoiceId);
 
-        var savedJson = store.GetSync("deepseek_settings_v2");
+        var savedJson = store.GetSync("deepseek_settings_v3");
         Assert.False(string.IsNullOrWhiteSpace(savedJson));
         var parsed = DeepSeekSettingsState.FromJson(savedJson);
-        Assert.Equal(2, parsed.Keys.Count);
-        Assert.Equal("sk-backup-999999", parsed.Keys[1].ApiKey);
+        Assert.Single(parsed.Keys);
+        Assert.Equal("sk-backup-999999", parsed.Keys[0].ApiKey);
         Assert.Equal(targetVoice.Id, parsed.SelectedVoiceId);
         Assert.True(parsed.AutoSpeak);
+
+        // 允许删除最后一个 Key 后完全清空列表
+        vm.DeleteApiKeyCommand.Execute(null);
+        Assert.Empty(vm.ApiKeys);
+        Assert.Equal("", vm.EditingKeyValue);
     }
 
     [Fact]
@@ -143,6 +160,7 @@ public class DeepSeekAiTests
         var legacy = DeepSeekSettingsState.CreateDefault();
         legacy.AutoSpeak = false;
         legacy.SelectedVoiceId = "MSTTS_V110_zhCN_KangkangM";
+        legacy.Keys.Add(new DeepSeekApiKeyItem { Id = "old-1", Name = "旧 Key", ApiKey = "sk-old-leaked" });
         await store.SaveSettingAsync("deepseek_settings_v1", legacy.ToJson());
 
         var vm = new DeepSeekViewModel(
@@ -155,11 +173,14 @@ public class DeepSeekAiTests
         await Task.Delay(120, TestContext.Current.CancellationToken);
 
         Assert.True(vm.IsAutoSpeakEnabled);
+        Assert.Empty(vm.ApiKeys);
         Assert.Equal("MSTTS_V110_zhCN_KangkangM", vm.SelectedVoiceId);
-        var migratedJson = store.GetSync("deepseek_settings_v2");
+        var migratedJson = store.GetSync("deepseek_settings_v3");
         Assert.False(string.IsNullOrWhiteSpace(migratedJson));
+        Assert.Empty(store.GetSync("deepseek_settings_v1") ?? "");
         var migrated = DeepSeekSettingsState.FromJson(migratedJson);
         Assert.True(migrated.AutoSpeak);
+        Assert.Empty(migrated.Keys);
         Assert.Equal("MSTTS_V110_zhCN_KangkangM", migrated.SelectedVoiceId);
     }
 

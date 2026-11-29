@@ -871,7 +871,12 @@
                                         </Button>
                                     </Grid>
 
-                                    <!-- 已保存 Key 列表（单选切换） -->
+                                    <!-- 已保存 Key 列表（空时显示指引，手动新增与删除） -->
+                                    <TextBlock Text="暂未添加 API Key，请在下方输入后点击保存"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource SemiColorText2}"
+                                               IsVisible="{Binding !ApiKeys.Count}" />
+
                                     <ItemsControl ItemsSource="{Binding ApiKeys}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="models:DeepSeekApiKeyItem">
@@ -914,7 +919,7 @@
                                                    Foreground="#4D6BFE" />
 
                                         <TextBox Text="{Binding EditingKeyName}"
-                                                 PlaceholderText="备注名称（如：默认 Key）"
+                                                 PlaceholderText="备注名称（可选，如：我的 Key）"
                                                  FontSize="12.5" />
 
                                         <Grid ColumnDefinitions="*,Auto">

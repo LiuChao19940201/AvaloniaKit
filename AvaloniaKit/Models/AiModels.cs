@@ -1,4 +1,5 @@
 using Avalonia.Media.Imaging;
+using CommunityToolkit.Mvvm.ComponentModel;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -19,13 +20,29 @@ public enum AiProviderKind
 }
 
 /// <summary>AI 列表页中的模型入口项</summary>
-public sealed record AiProviderItem(
-    AiProviderKind Kind,
-    string Name,
-    string Description,
-    string BadgeText,
-    bool IsAvailable)
+public partial class AiProviderItem : ObservableObject
 {
+    public AiProviderKind Kind { get; }
+    public string Name { get; }
+    public string Description { get; }
+
+    [ObservableProperty] private string _badgeText;
+    [ObservableProperty] private bool _isAvailable;
+
+    public AiProviderItem(
+        AiProviderKind kind,
+        string name,
+        string description,
+        string badgeText,
+        bool isAvailable)
+    {
+        Kind = kind;
+        Name = name;
+        Description = description;
+        _badgeText = badgeText;
+        _isAvailable = isAvailable;
+    }
+
     public bool IsDeepSeek => Kind == AiProviderKind.DeepSeek;
     public bool IsDoubao => Kind == AiProviderKind.Doubao;
     public bool IsQwen => Kind == AiProviderKind.Qwen;
@@ -70,34 +87,20 @@ public sealed class DeepSeekSettingsState
 
     public static DeepSeekSettingsState CreateDefault() => new()
     {
-        SelectedKeyId = DefaultKeyId,
+        SelectedKeyId = "",
         SelectedVoiceId = DefaultVoiceId,
         AutoSpeak = true,
-        Keys =
-        [
-            new DeepSeekApiKeyItem
-            {
-                Id = DefaultKeyId,
-                Name = "默认 DeepSeek Key",
-                ApiKey = DefaultApiKey
-            }
-        ]
+        Keys = new()
     };
 
     public void EnsureValid()
     {
         if (Keys.Count == 0)
         {
-            Keys.Add(new DeepSeekApiKeyItem
-            {
-                Id = DefaultKeyId,
-                Name = "默认 DeepSeek Key",
-                ApiKey = DefaultApiKey
-            });
+            SelectedKeyId = "";
         }
-
-        if (string.IsNullOrWhiteSpace(SelectedKeyId) ||
-            !Keys.Exists(k => string.Equals(k.Id, SelectedKeyId, StringComparison.Ordinal)))
+        else if (string.IsNullOrWhiteSpace(SelectedKeyId) ||
+                 !Keys.Exists(k => string.Equals(k.Id, SelectedKeyId, StringComparison.Ordinal)))
         {
             SelectedKeyId = Keys[0].Id;
         }
