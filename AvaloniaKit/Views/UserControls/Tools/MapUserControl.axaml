@@ -3,6 +3,7 @@
 			 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
 			 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 			 xmlns:vm="clr-namespace:AvaloniaKit.ViewModels.UserControls.Tools"
+			 xmlns:models="using:AvaloniaKit.Models"
 			 x:Class="AvaloniaKit.Views.UserControls.Tools.MapUserControl"
 			 d:DesignWidth="390" d:DesignHeight="760"
 			 x:DataType="vm:MapViewModel">
@@ -22,47 +23,348 @@
 		</Style>
 	</UserControl.Styles>
 
-	<!-- 地图本体由平台 WebView 覆盖层呈现（共享 HTML，从标题栏以下开始）；
-	     顶部保留 Avalonia 标题栏 + 统一样式返回按钮（与抖音/音乐一致） -->
-	<DockPanel Background="#EAECEE">
+	<Grid>
+		<!-- 地图本体由平台 WebView 覆盖层呈现（共享 HTML，从标题栏以下开始）；
+		     顶部保留 Avalonia 标题栏 + 返回按钮 + 右上角配置按钮 -->
+		<DockPanel Background="#EAECEE">
 
-		<!-- ★ 标题栏（高度 52，与 MapViewModel.TopOffsetDip 对应） -->
-		<Border DockPanel.Dock="Top" Height="52"
-				Background="White"
-				BorderBrush="#22000000"
-				BorderThickness="0,0,0,0.8"
-				Padding="4,8">
-			<Grid ColumnDefinitions="44,*,44">
-				<Button Grid.Column="0" Classes="icon-btn"
-						Command="{Binding GoBackCommand}"
-						HorizontalAlignment="Center" VerticalAlignment="Center">
-					<Viewbox Width="20" Height="20">
-						<Canvas Width="24" Height="24">
-							<Path Data="M20 11H7.83L13.42 5.41 12 4 4 12 12 20 13.41 18.59 7.83 13H20V11Z"
-								  Fill="#333333"/>
-						</Canvas>
-					</Viewbox>
-				</Button>
-				<TextBlock Grid.Column="1" Text="地图"
-						   FontSize="17" FontWeight="SemiBold" Foreground="#222222"
-						   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-			</Grid>
-		</Border>
+			<!-- ★ 标题栏（高度 52，与 MapViewModel.TopOffsetDip 对应） -->
+			<Border DockPanel.Dock="Top" Height="52"
+					Background="White"
+					BorderBrush="#22000000"
+					BorderThickness="0,0,0,0.8"
+					Padding="4,8">
+				<Grid ColumnDefinitions="44,*,44">
+					<Button Grid.Column="0" Classes="icon-btn"
+							Command="{Binding GoBackCommand}"
+							HorizontalAlignment="Center" VerticalAlignment="Center"
+							ToolTip.Tip="返回">
+						<Viewbox Width="20" Height="20">
+							<Canvas Width="24" Height="24">
+								<Path Data="M20 11H7.83L13.42 5.41 12 4 4 12 12 20 13.41 18.59 7.83 13H20V11Z"
+									  Fill="#333333"/>
+							</Canvas>
+						</Viewbox>
+					</Button>
 
-		<!-- 承托底 + 服务缺失时的占位提示 -->
-		<Grid Background="#EAECEE">
-			<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
-						Spacing="14" IsVisible="{Binding !HasService}">
-				<TextBlock Text="🗺" FontSize="44" HorizontalAlignment="Center"/>
-				<TextBlock Text="当前平台暂不支持地图"
-						   FontSize="15" Foreground="#666666"
-						   HorizontalAlignment="Center"/>
-				<Button Content="返 回"
-						Command="{Binding GoBackCommand}"
+					<StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+								HorizontalAlignment="Center" VerticalAlignment="Center">
+						<TextBlock Text="高德地图"
+								   FontSize="17" FontWeight="SemiBold" Foreground="#222222"
+								   VerticalAlignment="Center"/>
+						<Button IsVisible="{Binding NeedsKeySetup}"
+								Background="#FEF2F2"
+								BorderBrush="#FECACA"
+								BorderThickness="1"
+								CornerRadius="10"
+								Padding="8,2"
+								VerticalAlignment="Center"
+								Command="{Binding OpenSettingsDrawerCommand}">
+							<TextBlock Text="未配置 Key"
+									   FontSize="11"
+									   FontWeight="Medium"
+									   Foreground="#DC2626"/>
+						</Button>
+					</StackPanel>
+
+					<!-- 右上角高德 Key 配置按钮 -->
+					<Button Grid.Column="2" Classes="icon-btn"
+							Command="{Binding OpenSettingsDrawerCommand}"
+							HorizontalAlignment="Center" VerticalAlignment="Center"
+							ToolTip.Tip="高德 Key 设置">
+						<Viewbox Width="20" Height="20">
+							<Canvas Width="24" Height="24">
+								<Path Data="M19.14 12.94C19.18 12.64 19.2 12.33 19.2 12C19.2 11.67 19.18 11.36 19.13 11.06L21.16 9.48C21.34 9.34 21.39 9.07 21.28 8.87L19.36 5.55C19.24 5.33 18.99 5.26 18.77 5.33L16.38 6.29C15.88 5.91 15.35 5.59 14.76 5.35L14.4 2.81C14.36 2.57 14.16 2.4 13.92 2.4H10.08C9.84 2.4 9.65 2.57 9.61 2.81L9.25 5.35C8.66 5.59 8.12 5.92 7.63 6.29L5.24 5.33C5.02 5.25 4.77 5.33 4.65 5.55L2.74 8.87C2.62 9.08 2.66 9.34 2.86 9.48L4.89 11.06C4.84 11.36 4.8 11.69 4.8 12C4.8 12.31 4.82 12.64 4.87 12.94L2.84 14.52C2.66 14.66 2.61 14.93 2.72 15.13L4.64 18.45C4.76 18.67 5.01 18.74 5.23 18.67L7.62 17.71C8.12 18.09 8.65 18.41 9.24 18.65L9.6 21.19C9.65 21.43 9.84 21.6 10.08 21.6H13.92C14.16 21.6 14.36 21.43 14.39 21.19L14.75 18.65C15.34 18.41 15.88 18.09 16.37 17.71L18.76 18.67C18.98 18.75 19.23 18.67 19.35 18.45L21.27 15.13C21.39 14.91 21.34 14.66 21.15 14.52L19.14 12.94ZM12 15.6C10.02 15.6 8.4 13.98 8.4 12C8.4 10.02 10.02 8.4 12 8.4C13.98 8.4 15.6 10.02 15.6 12C15.6 13.98 13.98 15.6 12 15.6Z"
+									  Fill="#333333"/>
+							</Canvas>
+						</Viewbox>
+					</Button>
+				</Grid>
+			</Border>
+
+			<!-- 承托底 + 引导/占位提示 -->
+			<Grid Background="#EAECEE">
+				<!-- 平台暂不支持地图占位 -->
+				<StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+							Spacing="14" IsVisible="{Binding !HasService}">
+					<TextBlock Text="🗺" FontSize="44" HorizontalAlignment="Center"/>
+					<TextBlock Text="当前平台暂不支持地图"
+							   FontSize="15" Foreground="#666666"
+							   HorizontalAlignment="Center"/>
+					<Button Content="返 回"
+							Command="{Binding GoBackCommand}"
+							HorizontalAlignment="Center"
+							Background="#0A84FF" Foreground="White"
+							CornerRadius="20" Padding="26,8" BorderThickness="0"/>
+				</StackPanel>
+
+				<!-- 未配置高德 Key 引导卡片 -->
+				<Border IsVisible="{Binding NeedsKeySetup}"
+						MaxWidth="320"
+						Margin="24"
+						Padding="22,24"
+						CornerRadius="18"
+						Background="White"
+						BorderBrush="#E5E7EB"
+						BorderThickness="1"
 						HorizontalAlignment="Center"
-						Background="#0A84FF" Foreground="White"
-						CornerRadius="20" Padding="26,8" BorderThickness="0"/>
-			</StackPanel>
+						VerticalAlignment="Center"
+						BoxShadow="0 6 24 0 #14000000">
+					<StackPanel Spacing="14" HorizontalAlignment="Center">
+						<Border Width="54" Height="54" CornerRadius="27"
+								Background="#EFF6FF" HorizontalAlignment="Center">
+							<Viewbox Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center">
+								<Canvas Width="24" Height="24">
+									<Path Data="M12 2C8.13 2 5 5.13 5 9C5 14.25 12 22 12 22C12 22 19 14.25 19 9C19 5.13 15.87 2 12 2ZM12 11.5C10.62 11.5 9.5 10.38 9.5 9C9.5 7.62 10.62 6.5 12 6.5C13.38 6.5 14.5 7.62 14.5 9C14.5 10.38 13.38 11.5 12 11.5Z"
+										  Fill="#2563EB"/>
+								</Canvas>
+							</Viewbox>
+						</Border>
+						<TextBlock Text="尚未配置高德地图 API Key"
+								   FontSize="17" FontWeight="SemiBold" Foreground="#111827"
+								   HorizontalAlignment="Center" TextAlignment="Center"/>
+						<TextBlock Text="为保障您的个人密钥安全，应用不内置默认 Key。&#x0a;请点击下方按钮填写您自己的高德 Web 端 (JS API) Key 与安全密钥。"
+								   FontSize="13" LineHeight="20" Foreground="#6B7280"
+								   TextWrapping="Wrap" TextAlignment="Center"/>
+						<Button Background="#4D6BFE"
+								BorderThickness="0"
+								CornerRadius="12"
+								Padding="24,11"
+								HorizontalAlignment="Center"
+								Command="{Binding OpenSettingsDrawerCommand}">
+							<TextBlock Text="立即配置 Key"
+									   FontSize="14" FontWeight="SemiBold" Foreground="White"/>
+						</Button>
+					</StackPanel>
+				</Border>
+			</Grid>
+		</DockPanel>
+
+		<!-- ════════════════════════════════════════════════════════════════════
+		     设置抽屉层（风格与 DeepSeek 设置抽屉一致）
+		     ════════════════════════════════════════════════════════════════════ -->
+		<Grid IsVisible="{Binding IsSettingsDrawerOpen}" ColumnDefinitions="292,*">
+
+			<!-- 右侧点击空白处关闭遮罩 -->
+			<Button Grid.Column="0" Grid.ColumnSpan="2"
+					Background="#66000000"
+					BorderThickness="0"
+					HorizontalAlignment="Stretch"
+					VerticalAlignment="Stretch"
+					CornerRadius="0"
+					Command="{Binding CloseSettingsDrawerCommand}"/>
+
+			<!-- 左侧抽屉面板 -->
+			<Border Grid.Column="0"
+					Background="#F8FAFC"
+					BorderBrush="#E5E7EB"
+					BorderThickness="0,0,1,0"
+					CornerRadius="0,18,18,0"
+					BoxShadow="4 0 20 0 #20000000">
+				<Grid RowDefinitions="Auto,*,Auto">
+
+					<!-- 抽屉头部 -->
+					<Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="16,14,12,10">
+						<StackPanel Spacing="2">
+							<TextBlock Text="高德地图设置"
+									   FontSize="17"
+									   FontWeight="SemiBold"
+									   Foreground="#111827"/>
+							<TextBlock Text="Web 端 (JS API) Key 与安全密钥"
+									   FontSize="11.5"
+									   Foreground="#6B7280"/>
+						</StackPanel>
+						<Button Grid.Column="1"
+								Width="30" Height="30" CornerRadius="15" Padding="0"
+								Background="Transparent" BorderThickness="0"
+								Command="{Binding CloseSettingsDrawerCommand}">
+							<TextBlock Text="×" FontSize="18" Foreground="#6B7280"/>
+						</Button>
+					</Grid>
+
+					<!-- 抽屉内容区 -->
+					<ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="14,4,14,14">
+						<StackPanel Spacing="14">
+
+							<!-- 区块 1：选择与修改高德 Key -->
+							<Border Background="White"
+									CornerRadius="14"
+									BorderBrush="#E5E7EB"
+									BorderThickness="1"
+									Padding="12">
+								<StackPanel Spacing="10">
+									<Grid ColumnDefinitions="*,Auto">
+										<TextBlock Text="API Key 管理"
+												   FontSize="14"
+												   FontWeight="SemiBold"
+												   Foreground="#1F2937"
+												   VerticalAlignment="Center"/>
+										<Button Grid.Column="1"
+												Background="#EFF5FF"
+												BorderThickness="0"
+												CornerRadius="10"
+												Padding="10,4"
+												Command="{Binding AddNewApiKeyCommand}">
+											<TextBlock Text="+ 新增 Key" FontSize="11.5" FontWeight="SemiBold" Foreground="#4D6BFE"/>
+										</Button>
+									</Grid>
+
+									<TextBlock Text="暂未添加高德 Key，请在下方输入后点击保存"
+											   FontSize="12"
+											   Foreground="#6B7280"
+											   IsVisible="{Binding !ApiKeys.Count}"/>
+
+									<ItemsControl ItemsSource="{Binding ApiKeys}">
+										<ItemsControl.ItemTemplate>
+											<DataTemplate x:DataType="models:MapApiKeyItem">
+												<Button Background="#F9FAFB"
+														BorderBrush="#E5E7EB"
+														BorderThickness="1"
+														CornerRadius="10"
+														HorizontalAlignment="Stretch"
+														HorizontalContentAlignment="Stretch"
+														Padding="10,8"
+														Margin="0,0,0,6"
+														Command="{Binding $parent[ItemsControl].((vm:MapViewModel)DataContext).SelectApiKeyCommand}"
+														CommandParameter="{Binding}">
+													<Grid ColumnDefinitions="*,Auto">
+														<StackPanel Spacing="2" Margin="0,0,6,0">
+															<TextBlock Text="{Binding Name}"
+																	   FontSize="13"
+																	   FontWeight="SemiBold"
+																	   Foreground="#1F2937"/>
+															<TextBlock Text="{Binding SummaryText}"
+																	   FontSize="11"
+																	   Foreground="#6B7280"
+																	   TextTrimming="CharacterEllipsis"/>
+														</StackPanel>
+														<TextBlock Grid.Column="1"
+																   Text="点击选中"
+																   FontSize="11"
+																   Foreground="#4D6BFE"
+																   VerticalAlignment="Center"/>
+													</Grid>
+												</Button>
+											</DataTemplate>
+										</ItemsControl.ItemTemplate>
+									</ItemsControl>
+
+									<!-- 当前 Key 名称 & 密钥编辑 -->
+									<StackPanel Spacing="7">
+										<TextBlock Text="{Binding ActiveKeyDisplayName, StringFormat='当前选中：{0}'}"
+												   FontSize="12"
+												   FontWeight="Medium"
+												   Foreground="#4D6BFE"/>
+
+										<TextBox Text="{Binding EditingKeyName}"
+												 PlaceholderText="备注名称（可选，如：我的高德 Key）"
+												 FontSize="12.5"/>
+
+										<Grid ColumnDefinitions="*,Auto">
+											<TextBox Grid.Column="0"
+													 Text="{Binding EditingKeyValue}"
+													 PasswordChar="{Binding KeyPasswordChar}"
+													 PlaceholderText="输入高德 Web 端 Key"
+													 FontSize="12.5"/>
+											<Button Grid.Column="1"
+													Margin="6,0,0,0"
+													Padding="8,6"
+													Command="{Binding ToggleKeyVisibilityCommand}">
+												<TextBlock Text="显隐" FontSize="11.5"/>
+											</Button>
+										</Grid>
+
+										<TextBox Text="{Binding EditingSecurityValue}"
+												 PasswordChar="{Binding KeyPasswordChar}"
+												 PlaceholderText="输入安全密钥 (securityJsCode)"
+												 FontSize="12.5"/>
+
+										<Grid ColumnDefinitions="*,*,*" Margin="0,2,0,0">
+											<Button Grid.Column="0"
+													Margin="0,0,4,0"
+													HorizontalAlignment="Stretch"
+													Background="#4D6BFE"
+													BorderThickness="0"
+													Command="{Binding SaveCurrentApiKeyCommand}">
+												<TextBlock Text="保存" Foreground="White" FontSize="12" HorizontalAlignment="Center"/>
+											</Button>
+											<Button Grid.Column="1"
+													Margin="2,0"
+													HorizontalAlignment="Stretch"
+													Command="{Binding TestCurrentApiKeyCommand}">
+												<TextBlock Text="测试" FontSize="12" HorizontalAlignment="Center"/>
+											</Button>
+											<Button Grid.Column="2"
+													Margin="4,0,0,0"
+													HorizontalAlignment="Stretch"
+													Command="{Binding DeleteApiKeyCommand}">
+												<TextBlock Text="删除" Foreground="#EF4444" FontSize="12" HorizontalAlignment="Center"/>
+											</Button>
+										</Grid>
+
+										<TextBlock Text="{Binding KeyStatusText}"
+												   FontSize="11.5"
+												   Foreground="#4B5563"
+												   TextWrapping="Wrap"
+												   IsVisible="{Binding HasKeyStatus}"/>
+									</StackPanel>
+								</StackPanel>
+							</Border>
+
+							<!-- 区块 2：获取指引 -->
+							<Border Background="White"
+									CornerRadius="14"
+									BorderBrush="#E5E7EB"
+									BorderThickness="1"
+									Padding="12">
+								<StackPanel Spacing="6">
+									<TextBlock Text="获取高德 Key 指引"
+											   FontSize="13.5"
+											   FontWeight="SemiBold"
+											   Foreground="#1F2937"/>
+									<TextBlock Text="1. 登录高德开放平台 console.amap.com；&#x0a;2. 在「应用管理」创建应用并添加「Web 端 (JS API)」Key；&#x0a;3. 复制生成的 Key 与安全密钥粘贴到上方保存，数据仅存在本机。"
+											   FontSize="11.5"
+											   LineHeight="18"
+											   Foreground="#6B7280"
+											   TextWrapping="Wrap"/>
+								</StackPanel>
+							</Border>
+						</StackPanel>
+					</ScrollViewer>
+
+					<!-- 抽屉底部：返回工具列表 -->
+					<Border Grid.Row="2" Padding="14,8,14,14">
+						<Button HorizontalAlignment="Stretch"
+								CornerRadius="12"
+								Background="White"
+								BorderBrush="#E5E7EB"
+								BorderThickness="1"
+								Padding="12,10"
+								Command="{Binding BackToToolsCommand}">
+							<TextBlock Text="← 返回工具列表"
+									   FontSize="13.5"
+									   FontWeight="Medium"
+									   Foreground="#374151"
+									   HorizontalAlignment="Center"/>
+						</Button>
+					</Border>
+				</Grid>
+			</Border>
 		</Grid>
-	</DockPanel>
+
+		<!-- 顶部轻提示 Toast -->
+		<Border IsVisible="{Binding HasToast}"
+				IsHitTestVisible="False"
+				Background="#CC1F2329"
+				CornerRadius="16"
+				Padding="14,8"
+				HorizontalAlignment="Center"
+				VerticalAlignment="Top"
+				Margin="20,56,20,0">
+			<TextBlock Text="{Binding ToastMessage}"
+					   Foreground="White"
+					   FontSize="12.5"
+					   TextWrapping="Wrap"/>
+		</Border>
+	</Grid>
 </UserControl>

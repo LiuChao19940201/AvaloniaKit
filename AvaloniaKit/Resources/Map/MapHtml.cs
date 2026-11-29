@@ -15,19 +15,27 @@
 //  · 定位：H5 精确定位优先，失败回退 IP 城市级定位（提示区分精度）
 //  · 语音包：SpeechSynthesis(TTS) 用音色/语速/音调模拟 5 个语音包
 //  · JS→宿主消息：app://voice?id=（切语音包持久化）、app://nav?open=1/0（导航态）
-//  · 凭证唯一修改点：下方 AmapKey / AmapSecurity 两个常量
+//  · 凭证管理：不内置任何个人 Key，由用户在地图设置抽屉手动填写后动态注入
 // ══════════════════════════════════════════════════════════════════════════════
 public static partial class MapHtml
 {
-    // ★ 高德开放平台「Web 端 (JS API)」凭证（唯一修改点）；域名白名单须留空
-    private const string AmapKey = "4b91b6eb0921d53a23de8495a63c1702";
-    private const string AmapSecurity = "94f892d941eb8151ef305a24d46a2d82";
+    /// <summary>按初始语音包与用户配置的高德 Web 端凭证生成页面</summary>
+    public static string Build(string voiceId, string amapKey, string amapSecurity)
+    {
+        string safeKey = System.Uri.EscapeDataString((amapKey ?? string.Empty).Trim());
+        string safeSecurity = EscapeJsSingleQuote((amapSecurity ?? string.Empty).Trim());
+        string safeVoice = string.IsNullOrWhiteSpace(voiceId) ? "warm" : EscapeJsSingleQuote(voiceId.Trim());
 
-    /// <summary>按初始语音包生成页面（voiceId：warm/lively/deep/calm/fast）</summary>
-    public static string Build(string voiceId)
-        => Template.Replace("__AMAP_KEY__", AmapKey)
-                   .Replace("__AMAP_SECURITY__", AmapSecurity)
-                   .Replace("__INIT_VOICE__", string.IsNullOrWhiteSpace(voiceId) ? "warm" : voiceId);
+        return Template.Replace("__AMAP_KEY__", safeKey)
+                       .Replace("__AMAP_SECURITY__", safeSecurity)
+                       .Replace("__INIT_VOICE__", safeVoice);
+    }
+
+    private static string EscapeJsSingleQuote(string value)
+        => value.Replace("\\", "\\\\")
+                .Replace("'", "\\'")
+                .Replace("\r", "")
+                .Replace("\n", "");
 
     private static string Template =>
         HeadPart + "\n" + StylesPart + "\n" + BodyPart + "\n" + ScriptCorePart + "\n" + ScriptNavPart;
