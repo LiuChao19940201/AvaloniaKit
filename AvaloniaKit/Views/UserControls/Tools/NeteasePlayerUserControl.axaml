@@ -41,9 +41,9 @@
     <!-- ★ 仿网易云：全屏模糊封面背景 + 深色遮罩（两种视图共用） -->
     <Grid Background="#FF15151D">
 
-        <Image Source="{Binding CoverBitmap}"
+        <Image Source="{Binding BackgroundBitmap}"
                Stretch="UniformToFill"
-               Effect="blur(60)"
+               RenderOptions.BitmapInterpolationMode="HighQuality"
                Opacity="0.9"
                IsVisible="{Binding HasLoadedCover}"/>
         <Border Background="#8C000000"/>

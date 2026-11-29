@@ -1,51 +1,89 @@
 // ══════════════════════════════════════════════════════════════════════════════
-//  audio.js  （修复版）
+//  audio.js  （多状态隔离 & 流式就绪版）
 //  放置于 Browser 项目的 wwwroot/audio.js
-//
-//  修复点：
-//  1. audioSetCallbacks 新增第4个参数 onCanPlay（canplaythrough 回调）
-//  2. audio.oncanplaythrough → 调用 onCanPlay，通知 C# 播放已就绪
-//  3. audio.onerror 回调传递详细错误信息
-//  4. 进度轮询改为使用 ontimeupdate 事件，更精准且省电
 // ══════════════════════════════════════════════════════════════════════════════
 
 let _audio = null;
 let _onProgress = null;
 let _onEnded    = null;
 let _onError    = null;
-let _onCanPlay  = null;   // ★ 新增
+let _onCanPlay  = null;
+
+// 播放会话隔离与状态标记
+let _playSeq        = 0;
+let _readyNotified  = false;
+let _hasSource      = false;
+let _gestureHooked  = false;
+let _lastProgressTs = 0;
+
+function notifyReady(seq) {
+    if (seq !== _playSeq || _readyNotified || !_hasSource) return;
+    _readyNotified = true;
+    if (_onCanPlay) _onCanPlay();
+}
+
+function emitProgress(force) {
+    if (!_onProgress || !_audio || !_audio.duration || !isFinite(_audio.duration)) return;
+    const now = Date.now();
+    if (!force && now - _lastProgressTs < 450) return;
+    _lastProgressTs = now;
+    _onProgress(_audio.currentTime * 1000, _audio.duration * 1000);
+}
+
+function hookGlobalUnlock() {
+    if (_gestureHooked || typeof window === "undefined") return;
+    _gestureHooked = true;
+    const unlock = () => {
+        // 首次交互时如已有 AudioContext 则恢复，轻量准备不干扰当前点击
+        if (_beepCtx && _beepCtx.state === "suspended") {
+            _beepCtx.resume().catch(() => {});
+        }
+    };
+    window.addEventListener("pointerdown", unlock, { passive: true, once: true });
+    window.addEventListener("keydown", unlock, { passive: true, once: true });
+}
 
 function ensureAudio() {
+    hookGlobalUnlock();
     if (_audio) return;
     _audio = new Audio();
-    // ★ 不设 crossOrigin：网易 CDN 不返回 CORS 头，设了 anonymous 会导致
-    //   浏览器拒绝加载音频（MediaError）；默认 no-cors 模式可正常播放并跟随 302
+    // 不设 crossOrigin：网易 CDN 不返回 CORS 头，设了 anonymous 会导致
+    // 浏览器拒绝加载音频（MediaError）；默认 no-cors 模式可正常播放并跟随 302
+    _audio.preload = "auto";
 
-    // ★ 用 ontimeupdate 替代 setInterval，更高效
     _audio.ontimeupdate = () => {
-        if (_onProgress && _audio.duration) {
-            _onProgress(
-                _audio.currentTime * 1000,
-                _audio.duration * 1000
-            );
-        }
+        emitProgress(false);
+    };
+
+    const handleReady = () => {
+        notifyReady(_playSeq);
+    };
+
+    _audio.oncanplay = handleReady;
+    _audio.oncanplaythrough = handleReady;
+    _audio.onplaying = () => {
+        notifyReady(_playSeq);
+        emitProgress(true);
+    };
+
+    _audio.onpause = () => {
+        emitProgress(true);
     };
 
     _audio.onended = () => {
-        if (_onEnded) _onEnded();
+        if (_hasSource && _audio.currentTime > 0 && _onEnded) {
+            _onEnded();
+        }
     };
 
     _audio.onerror = () => {
+        // 彻底忽略 stop 清理 src 引起的空源报错
+        if (!_hasSource || !_audio.getAttribute("src")) return;
         const err = _audio.error;
         const msg = err
             ? `MediaError code=${err.code} message=${err.message}`
             : "Unknown audio error";
         if (_onError) _onError(msg);
-    };
-
-    // ★ canplaythrough：缓冲足够，可以流畅播放
-    _audio.oncanplaythrough = () => {
-        if (_onCanPlay) _onCanPlay();
     };
 }
 
@@ -53,12 +91,28 @@ function ensureAudio() {
 
 export function audioPlay(url) {
     ensureAudio();
+    const seq = ++_playSeq;
+    _readyNotified = false;
+    _hasSource = true;
+    _lastProgressTs = 0;
+
+    _audio.pause();
     _audio.src = url;
-    _audio.load();
-    _audio.play().catch(e => {
-        // autoplay policy 拦截时，记录错误
-        if (_onError) _onError("AutoPlay blocked: " + e.message);
-    });
+
+    const p = _audio.play();
+    if (p && typeof p.then === "function") {
+        p.then(() => {
+            notifyReady(seq);
+        }).catch(e => {
+            if (seq !== _playSeq) return;
+            if (e && e.name === "AbortError") return;
+            if (e && e.name === "NotAllowedError") {
+                if (_onError) _onError("AUTOPLAY_BLOCKED: " + e.message);
+                return;
+            }
+            if (_onError) _onError("Play failed: " + (e ? e.message : String(e)));
+        });
+    }
 }
 
 export function audioPause() {
@@ -66,19 +120,35 @@ export function audioPause() {
 }
 
 export function audioResume() {
-    if (_audio) _audio.play().catch(() => {});
+    if (!_audio || !_hasSource) return;
+    const seq = _playSeq;
+    const p = _audio.play();
+    if (p && typeof p.then === "function") {
+        p.then(() => {
+            if (seq === _playSeq) emitProgress(true);
+        }).catch(e => {
+            if (seq !== _playSeq || (e && e.name === "AbortError")) return;
+            if (_onError) _onError("Resume failed: " + (e ? e.message : String(e)));
+        });
+    }
 }
 
 export function audioStop() {
     if (!_audio) return;
+    ++_playSeq;
+    _readyNotified = false;
+    _hasSource = false;
+    _lastProgressTs = 0;
     _audio.pause();
-    _audio.src = "";
+    _audio.removeAttribute("src");
     _audio.load();
 }
 
 export function audioSeek(ms) {
-    if (_audio && _audio.duration)
-        _audio.currentTime = ms / 1000;
+    if (_audio && isFinite(_audio.duration) && _audio.duration > 0) {
+        _audio.currentTime = Math.max(0, Math.min(_audio.duration, ms / 1000));
+        emitProgress(true);
+    }
 }
 
 export function audioSetVolume(v) {
@@ -90,20 +160,19 @@ export function audioGetCurrentMs() {
 }
 
 export function audioGetDurationMs() {
-    return (_audio && _audio.duration && !isNaN(_audio.duration))
+    return (_audio && _audio.duration && isFinite(_audio.duration))
         ? _audio.duration * 1000 : 0;
 }
 
 export function audioIsPlaying() {
-    return _audio ? !_audio.paused && !_audio.ended : false;
+    return _audio ? (_hasSource && !_audio.paused && !_audio.ended) : false;
 }
 
-// ★ 修复：新增第4个参数 onCanPlay
 export function audioSetCallbacks(onProgress, onEnded, onError, onCanPlay) {
     _onProgress = onProgress;
     _onEnded    = onEnded;
     _onError    = onError;
-    _onCanPlay  = onCanPlay;   // ★
+    _onCanPlay  = onCanPlay;
     ensureAudio();
 }
 

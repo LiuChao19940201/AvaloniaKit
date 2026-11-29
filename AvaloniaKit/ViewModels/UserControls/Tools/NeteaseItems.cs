@@ -1,30 +1,37 @@
+using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using AvaloniaKit.Api;
 using CommunityToolkit.Mvvm.ComponentModel;
 using System;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace AvaloniaKit.ViewModels.UserControls.Tools;
 
-/// <summary>网易云歌曲条目（推荐/排行/搜索列表共用，封面按需异步加载并内存缓存）</summary>
+/// <summary>网易云歌曲条目（推荐/排行/搜索列表共用，封面按需懒加载 + 并发限流 + 内存缓存）</summary>
 public partial class NeteaseSongItem : ObservableObject
 {
-    // ── 静态共享 HTTP 客户端 + 缓存 ──────────────────────────────────────────
+    // ── 静态共享 HTTP 客户端 + 并发限流 + 缓存 ────────────────────────────────
     private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(8) };
+    private static readonly SemaphoreSlim _coverGate = new(OperatingSystem.IsBrowser() ? 2 : 6);
 
-    // ★ 封面下载也必须带 UA/Referer，否则部分图片 CDN 会拒绝导致封面加载失败
     static NeteaseSongItem()
     {
-        _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0");
-        _http.DefaultRequestHeaders.TryAddWithoutValidation("Referer", "https://music.163.com/");
+        if (!OperatingSystem.IsBrowser())
+        {
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("Referer", "https://music.163.com/");
+        }
     }
 
     // key = thumbUrl, value = Bitmap(可能为null代表加载失败)
     private static readonly ConcurrentDictionary<string, Bitmap?> _bmpCache = new();
+    private int _loadingStarted;
 
     // ── 数据字段 ──────────────────────────────────────────────────────────────
     public long Id { get; set; }
@@ -43,7 +50,7 @@ public partial class NeteaseSongItem : ObservableObject
         }
     }
 
-    // ── CoverUrl：设置后自动触发异步封面加载 ─────────────────────────────────
+    // ── CoverUrl：仅记录地址，真正进入可视区访问 CoverBitmap 时再懒加载 ─────
     private string _coverUrl = "";
     public string CoverUrl
     {
@@ -52,38 +59,52 @@ public partial class NeteaseSongItem : ObservableObject
         {
             if (_coverUrl == value) return;
             _coverUrl = value;
+            _coverBitmap = null;
+            Interlocked.Exchange(ref _loadingStarted, 0);
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasCover));
-            // 重置 Bitmap，触发重新加载
-            _coverBitmap = null;
             OnPropertyChanged(nameof(CoverBitmap));
-            if (!string.IsNullOrEmpty(value))
-                _ = LoadCoverAsync(value);
         }
     }
 
     public bool HasCover => !string.IsNullOrEmpty(_coverUrl);
 
-    // ── CoverBitmap：XAML 绑定此属性显示封面 ─────────────────────────────────
+    // ── CoverBitmap：XAML 可见项绑定访问时才触发一次按需加载 ──────────────────
     private Bitmap? _coverBitmap;
     public Bitmap? CoverBitmap
     {
         get
         {
-            // 如果还没开始加载但有 URL，触发一次加载
-            if (_coverBitmap == null && !string.IsNullOrEmpty(_coverUrl))
+            if (_coverBitmap == null &&
+                !string.IsNullOrEmpty(_coverUrl) &&
+                Interlocked.CompareExchange(ref _loadingStarted, 1, 0) == 0)
+            {
                 _ = LoadCoverAsync(_coverUrl);
+            }
             return _coverBitmap;
         }
     }
 
-    // ── 异步加载封面 ──────────────────────────────────────────────────────────
+    private static Task NotifyOnUiAsync(Action action)
+    {
+        if (Application.Current is null || Dispatcher.UIThread.CheckAccess())
+        {
+            action();
+            return Task.CompletedTask;
+        }
+        return Dispatcher.UIThread.InvokeAsync(action).GetTask();
+    }
+
+    // ── 异步加载封面（限流 + 低尺寸解码）────────────────────────────────────
     private async Task LoadCoverAsync(string url)
     {
-        // 加上缩略图参数（网易云支持）
-        string thumbUrl = url.Contains('?')
-            ? $"{url}&param=120y120"
-            : $"{url}?param=120y120";
+        string normalized = NeteaseApi.NormalizeHttpsUrl(url);
+        if (string.IsNullOrEmpty(normalized)) return;
+
+        // 仅给不带 query 参数的网易云直链拼缩略图参数，避免污染 Meting type=pic 链接
+        string thumbUrl = normalized.Contains('?')
+            ? normalized
+            : $"{normalized}?param={(OperatingSystem.IsBrowser() ? "80y80" : "120y120")}";
 
         // 命中缓存
         if (_bmpCache.TryGetValue(thumbUrl, out var cached))
@@ -91,8 +112,7 @@ public partial class NeteaseSongItem : ObservableObject
             if (_coverBitmap != cached)
             {
                 _coverBitmap = cached;
-                await Dispatcher.UIThread.InvokeAsync(
-                    () => OnPropertyChanged(nameof(CoverBitmap)));
+                await NotifyOnUiAsync(() => OnPropertyChanged(nameof(CoverBitmap)));
             }
             return;
         }
@@ -100,34 +120,37 @@ public partial class NeteaseSongItem : ObservableObject
         // 防止重复下载
         if (!_bmpCache.TryAdd(thumbUrl, null))
         {
-            // 另一个实例正在下载，等一会再读
-            await Task.Delay(600);
-            if (_bmpCache.TryGetValue(thumbUrl, out var cached2))
+            await Task.Delay(500).ConfigureAwait(false);
+            if (_bmpCache.TryGetValue(thumbUrl, out var cached2) && cached2 != null)
             {
                 _coverBitmap = cached2;
-                await Dispatcher.UIThread.InvokeAsync(
-                    () => OnPropertyChanged(nameof(CoverBitmap)));
+                await NotifyOnUiAsync(() => OnPropertyChanged(nameof(CoverBitmap)));
             }
             return;
         }
 
+        await _coverGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            // 封面 CDN(music.126.net) 自带 CORS:*，三端均可直连
             byte[] bytes = await _http.GetByteArrayAsync(thumbUrl).ConfigureAwait(false);
             using var ms = new MemoryStream(bytes);
-            var bmp = new Bitmap(ms);
+            var bmp = Bitmap.DecodeToWidth(ms, 96, BitmapInterpolationMode.MediumQuality);
 
-            _bmpCache[thumbUrl] = bmp;   // 更新缓存
+            if (OperatingSystem.IsBrowser())
+                await Task.Yield();
+
+            _bmpCache[thumbUrl] = bmp;
             _coverBitmap = bmp;
 
-            // 回 UI 线程通知绑定
-            await Dispatcher.UIThread.InvokeAsync(
-                () => OnPropertyChanged(nameof(CoverBitmap)));
+            await NotifyOnUiAsync(() => OnPropertyChanged(nameof(CoverBitmap)));
         }
         catch
         {
             _bmpCache[thumbUrl] = null;   // 失败也缓存，避免重试风暴
+        }
+        finally
+        {
+            _coverGate.Release();
         }
     }
 

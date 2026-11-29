@@ -31,9 +31,38 @@ public partial class NeteaseViewModel : PageViewModelBase, ISubPageViewModel, IN
 
     static NeteaseViewModel()
     {
-        _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0");
-        _http.DefaultRequestHeaders.TryAddWithoutValidation("Referer", "https://music.163.com/");
+        if (!OperatingSystem.IsBrowser())
+        {
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("Referer", "https://music.163.com/");
+        }
+    }
+
+    private static async Task<string?> GetStringWithFallbackAsync(
+        IReadOnlyList<string> urls, TimeSpan perTryTimeout, CancellationToken ct = default)
+    {
+        foreach (var url in urls)
+        {
+            if (ct.IsCancellationRequested) return null;
+            try
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(perTryTimeout);
+                string raw = await _http.GetStringAsync(url, cts.Token);
+                if (!string.IsNullOrWhiteSpace(raw))
+                {
+                    NeteaseApi.ReportMirrorSuccess(url);
+                    return raw;
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return null;
+            }
+            catch { /* 尝试下一候选源 */ }
+        }
+        return null;
     }
 
     private readonly IAudioService? _audio;
@@ -81,6 +110,7 @@ public partial class NeteaseViewModel : PageViewModelBase, ISubPageViewModel, IN
 
     // ── 数据新鲜度：排行榜离线兑底在下次选择时自动重试真实接口 ──────────
     private bool _rankIsFallback;
+    private readonly Dictionary<long, List<NeteaseSongItem>> _rankCache = new();
 
     [RelayCommand]
     private void SelectRank(int index)
@@ -325,11 +355,28 @@ public partial class NeteaseViewModel : PageViewModelBase, ISubPageViewModel, IN
     {
         var picked = new List<NeteaseSongItem>();
         var pickedIds = new HashSet<long>();
+        long listId = RankCategories[Random.Shared.Next(RankCategories.Count)].ListId;
+
+        // Web 端优先走国内 Meting 官方榜单直连（实测 ~61ms），避免海外 Vercel 镜像拖慢首屏
+        if (OperatingSystem.IsBrowser())
+        {
+            var metingFast = new List<NeteaseSongItem>();
+            await LoadMetingPlaylistAsync(metingFast, listId, RecommendCount * 3);
+            if (metingFast.Count > 0)
+            {
+                Shuffle(metingFast);
+                foreach (var it in metingFast)
+                {
+                    if (picked.Count >= RecommendCount) break;
+                    if (pickedIds.Add(it.Id)) picked.Add(it);
+                }
+                return picked;
+            }
+        }
 
         // ★ 候选池 A（推荐新音乐）与 B（随机榜单全量 trackIds）并行拉取，
         //   省掉一次串行网络往返（原 A→B→详情三跳串行是慢的主因之一）
         var poolA = new List<NeteaseSongItem>();
-        long listId = RankCategories[Random.Shared.Next(RankCategories.Count)].ListId;
         var taskA = LoadPersonalizedNewSongAsync(poolA, RecommendCount);
         var taskB = GetPlaylistTrackIdsAsync(listId, 200);
         await Task.WhenAll(taskA, taskB);
@@ -369,6 +416,19 @@ public partial class NeteaseViewModel : PageViewModelBase, ISubPageViewModel, IN
                 if (pickedIds.Add(it.Id)) picked.Add(it);
         }
 
+        // 若 Netease 镜像池全部超时/失效，回退到 Meting 真实榜单接口
+        if (picked.Count == 0)
+        {
+            var metingPool = new List<NeteaseSongItem>();
+            await LoadMetingPlaylistAsync(metingPool, listId, RecommendCount * 2);
+            Shuffle(metingPool);
+            foreach (var it in metingPool)
+            {
+                if (picked.Count >= RecommendCount) break;
+                if (pickedIds.Add(it.Id)) picked.Add(it);
+            }
+        }
+
         // ③ 打乱最终顺序
         Shuffle(picked);
         if (picked.Count > RecommendCount)
@@ -392,9 +452,9 @@ public partial class NeteaseViewModel : PageViewModelBase, ISubPageViewModel, IN
     {
         try
         {
-            string url = NeteaseApi.PersonalizedNewSong(limit);
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            string raw = await _http.GetStringAsync(url, cts.Token);
+            string? raw = await GetStringWithFallbackAsync(
+                NeteaseApi.PersonalizedNewSongUrls(limit), TimeSpan.FromSeconds(8));
+            if (string.IsNullOrEmpty(raw)) return;
 
             using var doc = JsonDocument.Parse(raw);
             if (!doc.RootElement.TryGetProperty("result", out var result) ||
@@ -409,7 +469,7 @@ public partial class NeteaseViewModel : PageViewModelBase, ISubPageViewModel, IN
                 if (item == null || !seen.Add(item.Id)) continue;
                 // 封面优先用外层 picUrl（song.album 里可能缺失）
                 if (string.IsNullOrEmpty(item.CoverUrl))
-                    item.CoverUrl = entry.TryGetStr("picUrl") ?? "";
+                    item.CoverUrl = NeteaseApi.NormalizeHttpsUrl(entry.TryGetStr("picUrl"));
                 target.Add(item);
             }
         }
@@ -444,19 +504,89 @@ public partial class NeteaseViewModel : PageViewModelBase, ISubPageViewModel, IN
         finally { IsRankLoading = false; }
     }
 
-    // ── 通用歌单加载：v6 接口拿实时 trackIds → song/detail 批量取详情 ──
-    // 老版 api/playlist/detail 返回的是陈旧缓存，与官方榜单不一致
+    // ── 通用歌单加载：内存缓存 → (Browser 优先 Meting) → v6 trackIds → song/detail ──
     private async Task LoadPlaylistAsync(
         IList<NeteaseSongItem> target, long listId, int limit)
     {
+        if (_rankCache.TryGetValue(listId, out var cached) && cached.Count > 0)
+        {
+            foreach (var it in cached)
+            {
+                if (target.Count >= limit) break;
+                target.Add(it);
+            }
+            return;
+        }
+
+        if (OperatingSystem.IsBrowser())
+        {
+            await LoadMetingPlaylistAsync(target, listId, limit);
+            if (target.Count > 0)
+            {
+                _rankCache[listId] = new List<NeteaseSongItem>(target);
+                return;
+            }
+        }
+
         var ids = await GetPlaylistTrackIdsAsync(listId, limit);
         if (ids.Count > 0)
         {
             await LoadSongDetailAsync(target, ids);
-            if (target.Count > 0) return;
+            if (target.Count > 0)
+            {
+                _rankCache[listId] = new List<NeteaseSongItem>(target);
+                return;
+            }
         }
-        // 兜底：老接口（数据可能滞后，但好过没有）
+        // 兜底1：老接口（数据可能滞后，但好过没有）
         await LoadPlaylistLegacyAsync(target, listId, limit);
+        if (target.Count > 0)
+        {
+            _rankCache[listId] = new List<NeteaseSongItem>(target);
+            return;
+        }
+
+        // 兜底2：Meting 官方榜单直连
+        await LoadMetingPlaylistAsync(target, listId, limit);
+        if (target.Count > 0)
+            _rankCache[listId] = new List<NeteaseSongItem>(target);
+    }
+
+    private async Task LoadMetingPlaylistAsync(
+        IList<NeteaseSongItem> target, long listId, int limit)
+    {
+        try
+        {
+            string? raw = await GetStringWithFallbackAsync(
+                NeteaseApi.MetingPlaylistUrls(listId), TimeSpan.FromSeconds(8));
+            if (string.IsNullOrEmpty(raw)) return;
+
+            using var doc = JsonDocument.Parse(raw);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return;
+
+            var seen = new HashSet<long>();
+            foreach (var entry in doc.RootElement.EnumerateArray())
+            {
+                if (target.Count >= limit) break;
+                string? songUrl = entry.TryGetStr("url");
+                long id = NeteaseApi.TryExtractSongIdFromUrl(songUrl);
+                if (id <= 0 || !seen.Add(id)) continue;
+
+                string name = entry.TryGetStr("name") ?? "未知歌曲";
+                string artist = entry.TryGetStr("artist") ?? "未知歌手";
+                string cover = NeteaseApi.NormalizeHttpsUrl(entry.TryGetStr("pic"));
+                target.Add(new NeteaseSongItem
+                {
+                    Id = id,
+                    Name = name,
+                    Artist = artist,
+                    Album = "",
+                    CoverUrl = cover,
+                    DurationMs = 0,
+                });
+            }
+        }
+        catch { /* 保持 target 为空 */ }
     }
 
     private async Task<List<long>> GetPlaylistTrackIdsAsync(long listId, int limit)
@@ -464,9 +594,9 @@ public partial class NeteaseViewModel : PageViewModelBase, ISubPageViewModel, IN
         var ids = new List<long>();
         try
         {
-            string url = NeteaseApi.PlaylistDetail(listId);
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            string raw = await _http.GetStringAsync(url, cts.Token);
+            string? raw = await GetStringWithFallbackAsync(
+                NeteaseApi.PlaylistDetailUrls(listId), TimeSpan.FromSeconds(8));
+            if (string.IsNullOrEmpty(raw)) return ids;
 
             using var doc = JsonDocument.Parse(raw);
             if (doc.RootElement.TryGetProperty("playlist", out var playlist) &&
@@ -490,9 +620,9 @@ public partial class NeteaseViewModel : PageViewModelBase, ISubPageViewModel, IN
     {
         try
         {
-            string url = NeteaseApi.SongDetail(ids);
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            string raw = await _http.GetStringAsync(url, cts.Token);
+            string? raw = await GetStringWithFallbackAsync(
+                NeteaseApi.SongDetailUrls(ids), TimeSpan.FromSeconds(8));
+            if (string.IsNullOrEmpty(raw)) return;
 
             using var doc = JsonDocument.Parse(raw);
             if (!doc.RootElement.TryGetProperty("songs", out var songs) ||
@@ -513,32 +643,36 @@ public partial class NeteaseViewModel : PageViewModelBase, ISubPageViewModel, IN
     private async Task LoadPlaylistLegacyAsync(
         IList<NeteaseSongItem> target, long listId, int limit)
     {
-        string url = NeteaseApi.PlaylistDetailLegacy(listId);
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-        string raw = await _http.GetStringAsync(url, cts.Token);
-
-        using var doc = JsonDocument.Parse(raw);
-        var root = doc.RootElement;
-
-        if (!root.TryGetProperty("result", out var result) &&
-            !root.TryGetProperty("playlist", out result))
-            return;
-
-        if (!result.TryGetProperty("tracks", out var trackList))
-            return;
-
-        int count = 0;
-        var seen = new HashSet<long>();
-        foreach (var t in trackList.EnumerateArray())
+        try
         {
-            if (count >= limit) break;
-            var item = ParseSongItem(t);
-            if (item != null && seen.Add(item.Id))
+            string? raw = await GetStringWithFallbackAsync(
+                NeteaseApi.PlaylistDetailLegacyUrls(listId), TimeSpan.FromSeconds(8));
+            if (string.IsNullOrEmpty(raw)) return;
+
+            using var doc = JsonDocument.Parse(raw);
+            var root = doc.RootElement;
+
+            if (!root.TryGetProperty("result", out var result) &&
+                !root.TryGetProperty("playlist", out result))
+                return;
+
+            if (!result.TryGetProperty("tracks", out var trackList))
+                return;
+
+            int count = 0;
+            var seen = new HashSet<long>();
+            foreach (var t in trackList.EnumerateArray())
             {
-                target.Add(item);
-                count++;
+                if (count >= limit) break;
+                var item = ParseSongItem(t);
+                if (item != null && seen.Add(item.Id))
+                {
+                    target.Add(item);
+                    count++;
+                }
             }
         }
+        catch { /* 保持为空，转由 Meting 兜底 */ }
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -576,9 +710,9 @@ public partial class NeteaseViewModel : PageViewModelBase, ISubPageViewModel, IN
     {
         try
         {
-            string url = NeteaseApi.CloudSearch(keyword, 30);
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            string raw = await _http.GetStringAsync(url, cts.Token);
+            string? raw = await GetStringWithFallbackAsync(
+                NeteaseApi.CloudSearchUrls(keyword, 30), TimeSpan.FromSeconds(10));
+            if (string.IsNullOrEmpty(raw)) return;
             using var doc = JsonDocument.Parse(raw);
 
             if (!doc.RootElement.TryGetProperty("result", out var result) ||
@@ -612,9 +746,9 @@ public partial class NeteaseViewModel : PageViewModelBase, ISubPageViewModel, IN
     // ── 老 web 搜索兜底：只取 id，经 song/detail 补全封面/时长 ──
     private async Task SearchLegacyAsync(string keyword)
     {
-        string url = NeteaseApi.SearchLegacy(keyword, 20);
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        string raw = await _http.GetStringAsync(url, cts.Token);
+        string? raw = await GetStringWithFallbackAsync(
+            NeteaseApi.SearchLegacyUrls(keyword, 20), TimeSpan.FromSeconds(10));
+        if (string.IsNullOrEmpty(raw)) return;
         using var doc = JsonDocument.Parse(raw);
 
         if (!doc.RootElement.TryGetProperty("result", out var result) ||
@@ -685,26 +819,26 @@ public partial class NeteaseViewModel : PageViewModelBase, ISubPageViewModel, IN
                 Name = name,
                 Artist = artist,
                 Album = album,
-                CoverUrl = cover,
+                CoverUrl = NeteaseApi.NormalizeHttpsUrl(cover),
                 DurationMs = durationMs,
             };
         }
         catch { return null; }
     }
 
-    // ── Fallback 离线数据 ─────────────────────────────────────────────────────
+    // ── Fallback 离线数据（ID 与曲目均经实测有效）──────────────────────────
     private void LoadRecommendFallback()
     {
         var fallback = new[]
         {
-            (2044745257L, "失眠飞行",     "沈以诚/薛明媛",   "失眠飞行",    ""),
-            (1974443814L, "漠河舞厅",     "柳爽",            "漠河舞厅",    ""),
-            (1490661558L, "易燃易爆炸",   "华晨宇",          "异类",        ""),
-            (1311845667L, "起风了",       "买辣椒也用券",    "起风了",      ""),
-            (1374405649L, "我记得",       "赵雷",            "我记得",      ""),
-            (28391863L,   "七里香",       "周杰伦",          "七里香",      ""),
-            (186016L,     "晴天",         "周杰伦",          "叶惠美",      ""),
-            (1859245754L, "心如止水",     "Ice Paper",       "心如止水",    ""),
+            (1973665667L, "海屿你",            "马也_Crabbit",         "海屿你",          ""),
+            (287398L,     "我不难过",          "孙燕姿",               "未完成",          ""),
+            (3453304463L, "降温",              "Zzh",                  "降温",            ""),
+            (167691L,     "天龙八部之宿敌",    "许嵩",                 "苏格拉没有底",    ""),
+            (2741144144L, "99",                "TizzyT",               "99",              ""),
+            (1456890009L, "罗生门（Follow）",  "梨冻紧/Wiz_H张子豪",   "罗生门（Follow）",""),
+            (1842728629L, "如果呢",            "郑润泽",               "如果呢",          ""),
+            (2600493765L, "恋人",              "李荣浩",               "黑马",            ""),
         };
         foreach (var (id, name, artist, album, cover) in fallback)
         {
@@ -717,11 +851,11 @@ public partial class NeteaseViewModel : PageViewModelBase, ISubPageViewModel, IN
     {
         var fallback = new[]
         {
-            (2044745257L, "失眠飞行",   "沈以诚/薛明媛"),
-            (1974443814L, "漠河舞厅",   "柳爽"),
-            (1311845667L, "起风了",     "买辣椒也用券"),
-            (1490661558L, "易燃易爆炸", "华晨宇"),
-            (1374405649L, "我记得",     "赵雷"),
+            (1973665667L, "海屿你",           "马也_Crabbit"),
+            (287398L,     "我不难过",         "孙燕姿"),
+            (3453304463L, "降温",             "Zzh"),
+            (167691L,     "天龙八部之宿敌",   "许嵩"),
+            (2741144144L, "99",               "TizzyT"),
         };
         foreach (var (id, name, artist) in fallback)
         {

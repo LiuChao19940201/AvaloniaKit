@@ -79,23 +79,39 @@
              ════════════════════════════════════════════════════════════════════ -->
         <Grid RowDefinitions="Auto,*,Auto,Auto">
 
-            <!-- ── 顶栏（1:1 还原截图：左双横线菜单 + 标题；右电话 / 喇叭 / 新建对话） ── -->
-            <Grid Grid.Row="0" Height="50" ColumnDefinitions="Auto,*,Auto" Margin="12,4,10,0">
+            <!-- ── 顶栏（1:1 还原截图：左返回+双横线设置菜单 + 标题；右电话 / 喇叭 / 新建对话） ── -->
+            <Grid Grid.Row="0" Height="50" ColumnDefinitions="Auto,*,Auto" Margin="6,4,10,0">
 
-                <!-- 左上角两条不等长横线菜单按钮 -->
-                <Button Grid.Column="0"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Width="38" Height="38"
-                        Padding="0"
-                        VerticalAlignment="Center"
-                        Command="{Binding OpenSettingsDrawerCommand}"
-                        ToolTip.Tip="API Key 与音色设置">
-                    <StackPanel Spacing="5" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="6,0,0,0">
-                        <Border Width="18" Height="2" CornerRadius="1" Background="#1E2025" HorizontalAlignment="Left" />
-                        <Border Width="11" Height="2" CornerRadius="1" Background="#1E2025" HorizontalAlignment="Left" />
-                    </StackPanel>
-                </Button>
+                <!-- 最左侧返回箭头 + 两条不等长横线设置按钮 -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
+                    <Button Background="Transparent"
+                            BorderThickness="0"
+                            Width="38" Height="38"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            Command="{Binding GoBackCommand}"
+                            ToolTip.Tip="返回 AI 列表">
+                        <Viewbox Width="20" Height="20">
+                            <Canvas Width="24" Height="24">
+                                <Path Data="M20 11H7.83L13.42 5.41 12 4 4 12 12 20 13.41 18.59 7.83 13H20V11Z"
+                                      Fill="#1E2025" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+
+                    <Button Background="Transparent"
+                            BorderThickness="0"
+                            Width="38" Height="38"
+                            Padding="0"
+                            VerticalAlignment="Center"
+                            Command="{Binding OpenSettingsDrawerCommand}"
+                            ToolTip.Tip="API Key 与音色设置">
+                        <StackPanel Spacing="5" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="6,0,0,0">
+                            <Border Width="18" Height="2" CornerRadius="1" Background="#1E2025" HorizontalAlignment="Left" />
+                            <Border Width="11" Height="2" CornerRadius="1" Background="#1E2025" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
 
                 <!-- 中间对话标题 -->
                 <TextBlock Grid.Column="1"

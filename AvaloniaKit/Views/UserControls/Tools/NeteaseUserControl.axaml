@@ -63,6 +63,24 @@
 			<Setter Property="Background"   Value="{DynamicResource SemiColorFillTertiary}"/>
 			<Setter Property="VerticalAlignment" Value="Center"/>
 		</Style>
+		<!-- 虚拟化歌曲列表统一样式（透明容器，沿用内层行按钮样式） -->
+		<Style Selector="ListBox.song-list">
+			<Setter Property="Background"      Value="{DynamicResource SemiColorBg0}"/>
+			<Setter Property="BorderThickness" Value="0"/>
+			<Setter Property="Padding"         Value="0"/>
+		</Style>
+		<Style Selector="ListBox.song-list ListBoxItem">
+			<Setter Property="Padding"    Value="0"/>
+			<Setter Property="Margin"     Value="0"/>
+			<Setter Property="MinHeight"  Value="0"/>
+			<Setter Property="Background" Value="Transparent"/>
+		</Style>
+		<Style Selector="ListBox.song-list ListBoxItem:pointerover /template/ ContentPresenter">
+			<Setter Property="Background" Value="Transparent"/>
+		</Style>
+		<Style Selector="ListBox.song-list ListBoxItem:selected /template/ ContentPresenter">
+			<Setter Property="Background" Value="Transparent"/>
+		</Style>
 	</UserControl.Styles>
 
 	<DockPanel Background="{DynamicResource SemiColorBg1}">
@@ -186,59 +204,58 @@
 							   Foreground="{DynamicResource SemiColorText2}"
 							   HorizontalAlignment="Center"/>
 				</Border>
-				<ScrollViewer VerticalScrollBarVisibility="Auto">
-					<ItemsControl ItemsSource="{Binding RecommendSongs}"
-								  Background="{DynamicResource SemiColorBg0}">
-						<ItemsControl.ItemTemplate>
-							<DataTemplate x:DataType="vm:NeteaseSongItem">
-								<StackPanel>
-									<Button Background="Transparent"
-											HorizontalAlignment="Stretch"
-											HorizontalContentAlignment="Stretch"
-											Padding="0"
-											Command="{Binding $parent[ItemsControl].((vm:NeteaseViewModel)DataContext).PlaySongCommand}"
-											CommandParameter="{Binding}">
-										<Grid ColumnDefinitions="56,*,Auto" Margin="16,0" MinHeight="62">
-											<!-- ★ 封面 -->
-											<Border Grid.Column="0" Classes="cover-thumb">
-												<Panel>
-													<Image Source="{Binding CoverBitmap}"
-														   Stretch="UniformToFill"
-														   IsVisible="{Binding HasCover}"/>
-													<Viewbox Width="22" Height="22"
-															 HorizontalAlignment="Center" VerticalAlignment="Center"
-															 IsVisible="{Binding !HasCover}">
-														<Canvas Width="24" Height="24">
-															<Path Data="M12 3V13.55C11.41 13.21 10.73 13 10 13C7.79 13 6 14.79 6 17S7.79 21 10 21 14 19.21 14 17V7H18V3H12Z"
-																  Fill="{DynamicResource SemiColorText2}"/>
-														</Canvas>
-													</Viewbox>
-												</Panel>
-											</Border>
-											<StackPanel Grid.Column="1" VerticalAlignment="Center"
-														Margin="0,0,8,0" Spacing="3">
-												<TextBlock Text="{Binding Name}" FontSize="15"
-														   Foreground="{DynamicResource SemiColorText0}"
-														   TextTrimming="CharacterEllipsis"/>
-												<TextBlock FontSize="12"
-														   Foreground="{DynamicResource SemiColorText2}"
-														   TextTrimming="CharacterEllipsis">
-													<Run Text="{Binding Artist}"/>
-													<Run Text=" - "/>
-													<Run Text="{Binding Album}"/>
-												</TextBlock>
-											</StackPanel>
-											<TextBlock Grid.Column="2" Text="{Binding DurationText}"
-													   FontSize="12" Foreground="{DynamicResource SemiColorText2}"
-													   VerticalAlignment="Center"/>
-										</Grid>
-									</Button>
-									<Rectangle Height="0.6" Fill="{DynamicResource SemiColorBorder}" Margin="72,0,0,0"/>
-								</StackPanel>
-							</DataTemplate>
-						</ItemsControl.ItemTemplate>
-					</ItemsControl>
-				</ScrollViewer>
+				<ListBox Classes="song-list"
+						 ItemsSource="{Binding RecommendSongs}"
+						 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+					<ListBox.ItemTemplate>
+						<DataTemplate x:DataType="vm:NeteaseSongItem">
+							<StackPanel>
+								<Button Background="Transparent"
+										HorizontalAlignment="Stretch"
+										HorizontalContentAlignment="Stretch"
+										Padding="0"
+										Command="{Binding $parent[ListBox].((vm:NeteaseViewModel)DataContext).PlaySongCommand}"
+										CommandParameter="{Binding}">
+									<Grid ColumnDefinitions="56,*,Auto" Margin="16,0" MinHeight="62">
+										<!-- ★ 封面 -->
+										<Border Grid.Column="0" Classes="cover-thumb">
+											<Panel>
+												<Image Source="{Binding CoverBitmap}"
+													   Stretch="UniformToFill"
+													   IsVisible="{Binding HasCover}"/>
+												<Viewbox Width="22" Height="22"
+														 HorizontalAlignment="Center" VerticalAlignment="Center"
+														 IsVisible="{Binding !HasCover}">
+													<Canvas Width="24" Height="24">
+														<Path Data="M12 3V13.55C11.41 13.21 10.73 13 10 13C7.79 13 6 14.79 6 17S7.79 21 10 21 14 19.21 14 17V7H18V3H12Z"
+															  Fill="{DynamicResource SemiColorText2}"/>
+													</Canvas>
+												</Viewbox>
+											</Panel>
+										</Border>
+										<StackPanel Grid.Column="1" VerticalAlignment="Center"
+													Margin="0,0,8,0" Spacing="3">
+											<TextBlock Text="{Binding Name}" FontSize="15"
+													   Foreground="{DynamicResource SemiColorText0}"
+													   TextTrimming="CharacterEllipsis"/>
+											<TextBlock FontSize="12"
+													   Foreground="{DynamicResource SemiColorText2}"
+													   TextTrimming="CharacterEllipsis">
+												<Run Text="{Binding Artist}"/>
+												<Run Text=" - "/>
+												<Run Text="{Binding Album}"/>
+											</TextBlock>
+										</StackPanel>
+										<TextBlock Grid.Column="2" Text="{Binding DurationText}"
+												   FontSize="12" Foreground="{DynamicResource SemiColorText2}"
+												   VerticalAlignment="Center"/>
+									</Grid>
+								</Button>
+								<Rectangle Height="0.6" Fill="{DynamicResource SemiColorBorder}" Margin="72,0,0,0"/>
+							</StackPanel>
+						</DataTemplate>
+					</ListBox.ItemTemplate>
+				</ListBox>
 			</DockPanel>
 
 			<!-- 排行榜 Tab -->
@@ -271,17 +288,115 @@
 							   Foreground="{DynamicResource SemiColorText2}"
 							   HorizontalAlignment="Center"/>
 				</Border>
-				<ScrollViewer VerticalScrollBarVisibility="Auto">
-					<ItemsControl ItemsSource="{Binding RankSongs}"
-								  Background="{DynamicResource SemiColorBg0}">
-						<ItemsControl.ItemTemplate>
+				<ListBox Classes="song-list"
+						 ItemsSource="{Binding RankSongs}"
+						 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+					<ListBox.ItemTemplate>
+						<DataTemplate x:DataType="vm:NeteaseSongItem">
+							<StackPanel>
+								<Button Background="Transparent"
+										HorizontalAlignment="Stretch"
+										HorizontalContentAlignment="Stretch"
+										Padding="0"
+										Command="{Binding $parent[ListBox].((vm:NeteaseViewModel)DataContext).PlaySongCommand}"
+										CommandParameter="{Binding}">
+									<Grid ColumnDefinitions="56,*,Auto" Margin="16,0" MinHeight="62">
+										<Border Grid.Column="0" Classes="cover-thumb">
+											<Panel>
+												<Image Source="{Binding CoverBitmap}"
+													   Stretch="UniformToFill"
+													   IsVisible="{Binding HasCover}"/>
+												<Viewbox Width="22" Height="22"
+														 HorizontalAlignment="Center" VerticalAlignment="Center"
+														 IsVisible="{Binding !HasCover}">
+													<Canvas Width="24" Height="24">
+														<Path Data="M12 3V13.55C11.41 13.21 10.73 13 10 13C7.79 13 6 14.79 6 17S7.79 21 10 21 14 19.21 14 17V7H18V3H12Z"
+															  Fill="{DynamicResource SemiColorText2}"/>
+													</Canvas>
+												</Viewbox>
+											</Panel>
+										</Border>
+										<StackPanel Grid.Column="1" VerticalAlignment="Center"
+													Margin="0,0,8,0" Spacing="3">
+											<TextBlock Text="{Binding Name}" FontSize="15"
+													   Foreground="{DynamicResource SemiColorText0}"
+													   TextTrimming="CharacterEllipsis"/>
+											<TextBlock FontSize="12"
+													   Foreground="{DynamicResource SemiColorText2}"
+													   TextTrimming="CharacterEllipsis">
+												<Run Text="{Binding Artist}"/>
+												<Run Text=" - "/>
+												<Run Text="{Binding Album}"/>
+											</TextBlock>
+										</StackPanel>
+										<TextBlock Grid.Column="2" Text="{Binding DurationText}"
+												   FontSize="12" Foreground="{DynamicResource SemiColorText2}"
+												   VerticalAlignment="Center"/>
+									</Grid>
+								</Button>
+								<Rectangle Height="0.6" Fill="{DynamicResource SemiColorBorder}" Margin="72,0,0,0"/>
+							</StackPanel>
+						</DataTemplate>
+					</ListBox.ItemTemplate>
+				</ListBox>
+			</DockPanel>
+
+			<!-- 搜索 Tab -->
+			<DockPanel IsVisible="{Binding IsSearchActive}">
+				<Border DockPanel.Dock="Top"
+						Background="{DynamicResource SemiColorBg0}"
+						BorderBrush="{DynamicResource SemiColorBorder}"
+						BorderThickness="0,0,0,0.8"
+						Padding="12,10">
+					<Grid ColumnDefinitions="*,Auto">
+						<TextBox Grid.Column="0"
+								 Text="{Binding SearchKeyword}"
+								 PlaceholderText="搜索歌曲、歌手…"
+								 FontSize="14" Padding="12,9"
+								 CornerRadius="20 0 0 20">
+							<TextBox.KeyBindings>
+								<KeyBinding Gesture="Return" Command="{Binding SearchCommand}"/>
+							</TextBox.KeyBindings>
+						</TextBox>
+						<Button Grid.Column="1" Content="搜索"
+								Command="{Binding SearchCommand}"
+								IsEnabled="{Binding !IsSearchLoading}"
+								Padding="16,9" FontSize="14"
+								CornerRadius="0 20 20 0"
+								Background="#E05C5C" Foreground="White"/>
+					</Grid>
+				</Border>
+				<TextBlock DockPanel.Dock="Top"
+						   Text="{Binding SearchStatus}"
+						   IsVisible="{Binding SearchStatus.Length}"
+						   FontSize="12" Foreground="{DynamicResource SemiColorText2}"
+						   Margin="16,8"/>
+				<Panel>
+					<Border IsVisible="{Binding !SearchResults.Count}" Padding="0,60" VerticalAlignment="Center">
+						<StackPanel HorizontalAlignment="Center" Spacing="12">
+							<Viewbox Width="52" Height="52" HorizontalAlignment="Center">
+								<Canvas Width="24" Height="24">
+									<Path Data="M15.5 14H14.71L14.43 13.73C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16C11.11 16 12.59 15.41 13.73 14.43L14 14.71V15.5L19 20.49 20.49 19 15.5 14ZM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14Z"
+										  Fill="{DynamicResource SemiColorBorder}"/>
+								</Canvas>
+							</Viewbox>
+							<TextBlock Text="输入关键词搜索歌曲" FontSize="15"
+									   Foreground="{DynamicResource SemiColorText2}"
+									   HorizontalAlignment="Center"/>
+						</StackPanel>
+					</Border>
+					<ListBox Classes="song-list"
+							 ItemsSource="{Binding SearchResults}"
+							 IsVisible="{Binding SearchResults.Count}"
+							 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+						<ListBox.ItemTemplate>
 							<DataTemplate x:DataType="vm:NeteaseSongItem">
 								<StackPanel>
 									<Button Background="Transparent"
 											HorizontalAlignment="Stretch"
 											HorizontalContentAlignment="Stretch"
 											Padding="0"
-											Command="{Binding $parent[ItemsControl].((vm:NeteaseViewModel)DataContext).PlaySongCommand}"
+											Command="{Binding $parent[ListBox].((vm:NeteaseViewModel)DataContext).PlaySongCommand}"
 											CommandParameter="{Binding}">
 										<Grid ColumnDefinitions="56,*,Auto" Margin="16,0" MinHeight="62">
 											<Border Grid.Column="0" Classes="cover-thumb">
@@ -320,109 +435,9 @@
 									<Rectangle Height="0.6" Fill="{DynamicResource SemiColorBorder}" Margin="72,0,0,0"/>
 								</StackPanel>
 							</DataTemplate>
-						</ItemsControl.ItemTemplate>
-					</ItemsControl>
-				</ScrollViewer>
-			</DockPanel>
-
-			<!-- 搜索 Tab -->
-			<DockPanel IsVisible="{Binding IsSearchActive}">
-				<Border DockPanel.Dock="Top"
-						Background="{DynamicResource SemiColorBg0}"
-						BorderBrush="{DynamicResource SemiColorBorder}"
-						BorderThickness="0,0,0,0.8"
-						Padding="12,10">
-					<Grid ColumnDefinitions="*,Auto">
-						<TextBox Grid.Column="0"
-								 Text="{Binding SearchKeyword}"
-								 PlaceholderText="搜索歌曲、歌手…"
-								 FontSize="14" Padding="12,9"
-								 CornerRadius="20 0 0 20">
-							<TextBox.KeyBindings>
-								<KeyBinding Gesture="Return" Command="{Binding SearchCommand}"/>
-							</TextBox.KeyBindings>
-						</TextBox>
-						<Button Grid.Column="1" Content="搜索"
-								Command="{Binding SearchCommand}"
-								IsEnabled="{Binding !IsSearchLoading}"
-								Padding="16,9" FontSize="14"
-								CornerRadius="0 20 20 0"
-								Background="#E05C5C" Foreground="White"/>
-					</Grid>
-				</Border>
-				<TextBlock DockPanel.Dock="Top"
-						   Text="{Binding SearchStatus}"
-						   IsVisible="{Binding SearchStatus.Length}"
-						   FontSize="12" Foreground="{DynamicResource SemiColorText2}"
-						   Margin="16,8"/>
-				<ScrollViewer VerticalScrollBarVisibility="Auto">
-					<Panel>
-						<Border IsVisible="{Binding !SearchResults.Count}" Padding="0,60">
-							<StackPanel HorizontalAlignment="Center" Spacing="12">
-								<Viewbox Width="52" Height="52" HorizontalAlignment="Center">
-									<Canvas Width="24" Height="24">
-										<Path Data="M15.5 14H14.71L14.43 13.73C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16C11.11 16 12.59 15.41 13.73 14.43L14 14.71V15.5L19 20.49 20.49 19 15.5 14ZM9.5 14C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14Z"
-											  Fill="{DynamicResource SemiColorBorder}"/>
-									</Canvas>
-								</Viewbox>
-								<TextBlock Text="输入关键词搜索歌曲" FontSize="15"
-										   Foreground="{DynamicResource SemiColorText2}"
-										   HorizontalAlignment="Center"/>
-							</StackPanel>
-						</Border>
-						<ItemsControl ItemsSource="{Binding SearchResults}"
-									  Background="{DynamicResource SemiColorBg0}"
-									  IsVisible="{Binding SearchResults.Count}">
-							<ItemsControl.ItemTemplate>
-								<DataTemplate x:DataType="vm:NeteaseSongItem">
-									<StackPanel>
-										<Button Background="Transparent"
-												HorizontalAlignment="Stretch"
-												HorizontalContentAlignment="Stretch"
-												Padding="0"
-												Command="{Binding $parent[ItemsControl].((vm:NeteaseViewModel)DataContext).PlaySongCommand}"
-												CommandParameter="{Binding}">
-											<Grid ColumnDefinitions="56,*,Auto" Margin="16,0" MinHeight="62">
-												<Border Grid.Column="0" Classes="cover-thumb">
-													<Panel>
-														<Image Source="{Binding CoverBitmap}"
-															   Stretch="UniformToFill"
-															   IsVisible="{Binding HasCover}"/>
-														<Viewbox Width="22" Height="22"
-																 HorizontalAlignment="Center" VerticalAlignment="Center"
-																 IsVisible="{Binding !HasCover}">
-															<Canvas Width="24" Height="24">
-																<Path Data="M12 3V13.55C11.41 13.21 10.73 13 10 13C7.79 13 6 14.79 6 17S7.79 21 10 21 14 19.21 14 17V7H18V3H12Z"
-																	  Fill="{DynamicResource SemiColorText2}"/>
-															</Canvas>
-														</Viewbox>
-													</Panel>
-												</Border>
-												<StackPanel Grid.Column="1" VerticalAlignment="Center"
-															Margin="0,0,8,0" Spacing="3">
-													<TextBlock Text="{Binding Name}" FontSize="15"
-															   Foreground="{DynamicResource SemiColorText0}"
-															   TextTrimming="CharacterEllipsis"/>
-													<TextBlock FontSize="12"
-															   Foreground="{DynamicResource SemiColorText2}"
-															   TextTrimming="CharacterEllipsis">
-														<Run Text="{Binding Artist}"/>
-														<Run Text=" - "/>
-														<Run Text="{Binding Album}"/>
-													</TextBlock>
-												</StackPanel>
-												<TextBlock Grid.Column="2" Text="{Binding DurationText}"
-														   FontSize="12" Foreground="{DynamicResource SemiColorText2}"
-														   VerticalAlignment="Center"/>
-											</Grid>
-										</Button>
-										<Rectangle Height="0.6" Fill="{DynamicResource SemiColorBorder}" Margin="72,0,0,0"/>
-									</StackPanel>
-								</DataTemplate>
-							</ItemsControl.ItemTemplate>
-						</ItemsControl>
-					</Panel>
-				</ScrollViewer>
+						</ListBox.ItemTemplate>
+					</ListBox>
+				</Panel>
 			</DockPanel>
 		</Panel>
 	</DockPanel>

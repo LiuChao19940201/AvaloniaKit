@@ -88,19 +88,27 @@ public partial class BrowserAudioService : IAudioService, IDisposable
                 Dispatcher.UIThread.Post(() =>
                 {
                     IsPlaying = false;
-                    _playCts?.TrySetException(new Exception(msg));
+                    var tcs = _playCts;
                     _playCts = null;
-                    PlaybackError?.Invoke(this, msg);
+                    if (tcs != null)
+                    {
+                        tcs.TrySetException(new Exception(msg));
+                    }
+                    else
+                    {
+                        PlaybackError?.Invoke(this, msg);
+                    }
                 });
             },
             onCanPlay: () =>
             {
-                // canplaythrough：缓冲完毕，通知 PlayAsync 可以返回
+                // canplay / canplaythrough / playing：就绪，通知 PlayAsync 可以返回
                 Dispatcher.UIThread.Post(() =>
                 {
-                    IsPlaying = true;
-                    _playCts?.TrySetResult(true);
+                    IsPlaying = JsIsPlaying() || true;
+                    var tcs = _playCts;
                     _playCts = null;
+                    tcs?.TrySetResult(true);
                 });
             });
     }
@@ -108,29 +116,32 @@ public partial class BrowserAudioService : IAudioService, IDisposable
     // ══════════════════════════════════════════════════════════════════════════
     public async Task PlayAsync(string url)
     {
+        var prev = _playCts;
+        _playCts = null;
+        prev?.TrySetCanceled();
+
         JsStop();
         IsPlaying = false;
 
-        _playCts = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _playCts = tcs;
 
         JsPlay(url);   // 触发 audio.load() + audio.play()
 
-        // 等待 canplaythrough 或 error，最多 20 秒
-        var timeout = Task.Delay(TimeSpan.FromSeconds(20));
-        var result  = await Task.WhenAny(_playCts.Task, timeout);
+        // 等待就绪或报错，最多 12 秒
+        var timeout = Task.Delay(TimeSpan.FromSeconds(12));
+        var result  = await Task.WhenAny(tcs.Task, timeout);
 
         if (result == timeout)
         {
-            _playCts?.TrySetCanceled();
-            _playCts = null;
-            // 超时不抛异常：Browser Audio 可能 autoplay 被阻止，仍保持 src 已设置状态
-            // 让用户点击播放按钮手动触发 resume
+            if (ReferenceEquals(_playCts, tcs))
+                _playCts = null;
+            tcs.TrySetCanceled();
+            throw new TimeoutException("音频加载超时");
         }
-        else
-        {
-            // 传播异常（如果有 error 回调触发的话）
-            await _playCts!.Task.ConfigureAwait(false);
-        }
+
+        // 传播异常（await 局部 tcs.Task，避免 _playCts 被置空引起 NullReferenceException）
+        await tcs.Task.ConfigureAwait(false);
     }
 
     public void Pause()
@@ -142,7 +153,7 @@ public partial class BrowserAudioService : IAudioService, IDisposable
     public void Resume()
     {
         JsResume();
-        IsPlaying = JsIsPlaying();
+        IsPlaying = true;
     }
 
     public void Stop()

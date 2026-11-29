@@ -157,11 +157,17 @@ public static class DouyinHtml
              transform:translateX(102%); transition:transform .26s cubic-bezier(.2,.8,.3,1);
              overflow-y:auto; -webkit-overflow-scrolling:touch; }
   .profile.on { transform:translateX(0); }
-  .p-cover { height:150px; background:linear-gradient(120deg,#2b2f4a,#4a2b3d,#1c2b3a);
+  .p-cover { position:relative; height:176px; overflow:hidden; cursor:pointer;
+             background:linear-gradient(120deg,#2b2f4a,#4a2b3d,#1c2b3a);
              background-size:200% 200%; animation:flow 8s ease infinite; }
+  .p-cover img { position:absolute; inset:0; width:100%; height:100%;
+                 object-fit:cover; object-position:center 25%; display:block;
+                 transition:opacity .18s ease; }
+  .p-cover::after { content:''; position:absolute; inset:0; pointer-events:none;
+                    background:linear-gradient(to bottom,rgba(0,0,0,0.06) 0%,rgba(18,20,32,0.48) 72%,#121420 100%); }
   @keyframes flow { 0%{background-position:0% 50%} 50%{background-position:100% 50%}
                     100%{background-position:0% 50%} }
-  .p-head { padding:0 16px 14px; margin-top:-38px; }
+  .p-head { position:relative; z-index:2; padding:0 16px 14px; margin-top:-38px; }
   .p-avatar { width:76px; height:76px; border-radius:50%; border:3px solid #121420;
               display:flex; align-items:center; justify-content:center;
               color:#fff; font-size:30px; font-weight:700; position:relative;
@@ -235,7 +241,7 @@ public static class DouyinHtml
 
 <!-- 宿主标题栏返回按顺序关闭作品预览、博主主页和信息流 -->
 <div class="profile" id="profilePage">
-  <div class="p-cover"></div>
+  <div class="p-cover" id="pCover"><img id="pCoverImg" alt=""/></div>
   <div class="p-head">
     <div class="p-avatar" id="pAvatar"><span id="pAvaTxt">A</span><img id="pAvaImg" alt=""/></div>
     <div class="p-name" id="pName">@小可爱</div>
@@ -490,6 +496,30 @@ public static class DouyinHtml
   document.getElementById('pAvaImg').addEventListener('error', function(){
     this.style.display = 'none';
   });
+  document.getElementById('pCoverImg').addEventListener('load', function(){
+    var clip = currentClip();
+    var stage = this.dataset.stage || '';
+    if (stage !== 'picsum' && (this.naturalWidth < 200 || this.naturalHeight < 200) && clip){
+      this.dataset.stage = 'picsum';
+      this.src = getAuthorProfile(clip.name).coverFallback;
+      return;
+    }
+    this.style.opacity = '1';
+  });
+  document.getElementById('pCoverImg').addEventListener('error', function(){
+    var clip = currentClip();
+    var stage = this.dataset.stage || '';
+    if (stage !== 'picsum' && clip){
+      this.dataset.stage = 'picsum';
+      this.src = getAuthorProfile(clip.name).coverFallback;
+      return;
+    }
+    this.style.display = 'none';
+  });
+  document.getElementById('pCover').addEventListener('click', function(){
+    var img = document.getElementById('pCoverImg');
+    if (img && img.style.display !== 'none' && img.src) openWork(img.src);
+  });
 
   // ── 单击立即暂停/播放（零延迟跟手），双击飘心点赞 ──
   function heartAt(x, y){
@@ -736,12 +766,18 @@ public static class DouyinHtml
   var workViewer = document.getElementById('workViewer'), workStatus = document.getElementById('workStatus');
   var resumeAfterProfile = false;
 
+  function highResAvatar(url){
+    if (!url) return '';
+    return url.indexOf('&s=100') >= 0 ? url.replace('&s=100', '&s=640') : url;
+  }
+
   function getAuthorProfile(name){
     if (!authorProfiles.has(name)){
       authorProfiles.set(name, {
         id: 'dy' + Math.floor(Math.random()*90000000+10000000),
         likes: rndNum(), following: Math.floor(Math.random()*500+20), fans: rndNum(), bio: pick(bios),
-        workCount: 9 + Math.floor(Math.random()*4), likedCount: 9 + Math.floor(Math.random()*4)
+        workCount: 9 + Math.floor(Math.random()*4), likedCount: 9 + Math.floor(Math.random()*4),
+        coverFallback: 'https://picsum.photos/seed/' + encodeURIComponent('dy-cover-' + name) + '/900/420'
       });
     }
     return authorProfiles.get(name);
@@ -750,6 +786,13 @@ public static class DouyinHtml
   function openProfile(){
     var clip = currentClip();
     var profile = getAuthorProfile(clip.name);
+    var pCoverImg = document.getElementById('pCoverImg');
+    var hdUrl = highResAvatar(clip.avatar);
+    pCoverImg.dataset.stage = hdUrl ? 'hd' : 'picsum';
+    pCoverImg.style.display = 'block';
+    pCoverImg.style.opacity = '0';
+    pCoverImg.removeAttribute('src');
+    pCoverImg.src = hdUrl || profile.coverFallback;
     document.getElementById('pAvaTxt').textContent = clip.name[0];
     var pImg = document.getElementById('pAvaImg');
     pImg.style.display = 'block';

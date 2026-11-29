@@ -28,6 +28,7 @@ public partial class NeteasePlayerUserControl : UserControl
     private readonly DispatcherTimer _discTimer;
     private readonly RotateTransform _discTransform = new();
     private double _discAngle;
+    private bool _isAttached;
 
     // ── 歌词滚动 ─────────────────────────────────────────────────────────────
     private CancellationTokenSource? _scrollCts;
@@ -42,10 +43,12 @@ public partial class NeteasePlayerUserControl : UserControl
 
         DiscPanel.RenderTransform = _discTransform;
 
-        // 约 30fps，每转一圈 25 秒（与官方 App 转速接近）
+        // Browser 端降到 20fps (50ms) 兼顾顺滑与 WASM 性能，桌面端保持 30fps (33ms)
         _discTimer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(33),
+            Interval = OperatingSystem.IsBrowser()
+                ? TimeSpan.FromMilliseconds(50)
+                : TimeSpan.FromMilliseconds(33),
         };
         _discTimer.Tick += OnDiscTick;
 
@@ -77,13 +80,15 @@ public partial class NeteasePlayerUserControl : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        _discTimer.Start();
+        _isAttached = true;
+        UpdateDiscTimerState();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
-        _discTimer.Stop();
+        _isAttached = false;
+        UpdateDiscTimerState();
         _scrollCts?.Cancel();
     }
 
@@ -95,6 +100,7 @@ public partial class NeteasePlayerUserControl : UserControl
         if (_vm != null) _vm.PropertyChanged -= OnVmPropertyChanged;
         _vm = DataContext as NeteasePlayerViewModel;
         if (_vm != null) _vm.PropertyChanged += OnVmPropertyChanged;
+        UpdateDiscTimerState();
     }
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -111,7 +117,12 @@ public partial class NeteasePlayerUserControl : UserControl
                 _discTransform.Angle = 0;
                 break;
 
+            case nameof(NeteasePlayerViewModel.IsPlaying):
+                UpdateDiscTimerState();
+                break;
+
             case nameof(NeteasePlayerViewModel.IsLyricView):
+                UpdateDiscTimerState();
                 // 切到歌词视图后，等布局完成立刻定位到当前行（不带动画）
                 if (_vm?.IsLyricView == true)
                     Dispatcher.UIThread.Post(
@@ -121,13 +132,27 @@ public partial class NeteasePlayerUserControl : UserControl
         }
     }
 
+    private void UpdateDiscTimerState()
+    {
+        bool shouldRun = _isAttached && _vm is { IsPlaying: true, IsLyricView: false };
+        if (shouldRun && !_discTimer.IsEnabled)
+            _discTimer.Start();
+        else if (!shouldRun && _discTimer.IsEnabled)
+            _discTimer.Stop();
+    }
+
     // ══════════════════════════════════════════════════════════════════════════
     //  黑胶旋转
     // ══════════════════════════════════════════════════════════════════════════
     private void OnDiscTick(object? sender, EventArgs e)
     {
-        if (_vm is not { IsPlaying: true } || _vm.IsLyricView) return;
-        _discAngle = (_discAngle + 0.48) % 360;   // 0.48°/33ms ≈ 25s/圈
+        if (_vm is not { IsPlaying: true } || _vm.IsLyricView)
+        {
+            _discTimer.Stop();
+            return;
+        }
+        double step = OperatingSystem.IsBrowser() ? 0.72 : 0.48;
+        _discAngle = (_discAngle + step) % 360;   // 保持约 25s/圈转速
         _discTransform.Angle = _discAngle;
     }
 
@@ -174,14 +199,15 @@ public partial class NeteasePlayerUserControl : UserControl
         double start = LyricScroll.Offset.Y;
         if (Math.Abs(target - start) < 1) return;
 
-        const int steps = 22;                      // ≈ 350ms
+        int steps = OperatingSystem.IsBrowser() ? 10 : 22;
+        int frameMs = OperatingSystem.IsBrowser() ? 24 : 16;
         for (int i = 1; i <= steps; i++)
         {
             if (cts.IsCancellationRequested) return;
             double t = i / (double)steps;
             double ease = 1 - Math.Pow(1 - t, 3);  // EaseOutCubic
             LyricScroll.Offset = new Vector(0, start + (target - start) * ease);
-            try { await Task.Delay(16, cts.Token); }
+            try { await Task.Delay(frameMs, cts.Token); }
             catch (OperationCanceledException) { return; }
         }
     }

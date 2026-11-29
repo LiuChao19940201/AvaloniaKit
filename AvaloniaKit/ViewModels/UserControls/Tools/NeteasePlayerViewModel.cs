@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using AvaloniaKit.Api;
@@ -32,10 +33,13 @@ public partial class NeteasePlayerViewModel : PageViewModelBase, ISubPageViewMod
 
     static NeteasePlayerViewModel()
     {
-        _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0");
-        _http.DefaultRequestHeaders.TryAddWithoutValidation(
-            "Referer", "https://music.163.com/");
+        if (!OperatingSystem.IsBrowser())
+        {
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation(
+                "Referer", "https://music.163.com/");
+        }
     }
 
     private IAudioService? Audio { get; }
@@ -53,23 +57,46 @@ public partial class NeteasePlayerViewModel : PageViewModelBase, ISubPageViewMod
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLoadedCover))]
     private Bitmap? _coverBitmap;
+
+    // ★ 预降采样背景图（替代实时 Effect="blur(60)"，WASM 零模糊开销）
+    [ObservableProperty]
+    private Bitmap? _backgroundBitmap;
+
     public bool HasLoadedCover => CoverBitmap != null;
+
+    private static Task RunOnUiAsync(Action action)
+    {
+        if (Application.Current is null || Dispatcher.UIThread.CheckAccess())
+        {
+            action();
+            return Task.CompletedTask;
+        }
+        return Dispatcher.UIThread.InvokeAsync(action).GetTask();
+    }
 
     private async Task LoadCoverBitmapAsync(string url)
     {
+        url = NeteaseApi.NormalizeHttpsUrl(url);
         if (string.IsNullOrEmpty(url)) return;
-        // ★ 播放页用大图（黑胶盘 + 模糊背景共用），失败自动重试一次
-        string thumbUrl = url.Contains('?') ? url : url + "?param=400y400";
+        // ★ 播放页封面按端分级尺寸，失败自动重试一次
+        int coverWidth = OperatingSystem.IsBrowser() ? 240 : 400;
+        string thumbUrl = url.Contains('?') ? url : $"{url}?param={coverWidth}y{coverWidth}";
         for (int attempt = 0; attempt < 2; attempt++)
         {
             try
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                // 封面 CDN(music.126.net) 自带 CORS:*，三端均可直连
-                byte[] bytes = await _http.GetByteArrayAsync(thumbUrl, cts.Token);
+                // 封面 CDN(music.126.net) 与 Meting pic 接口自带 CORS:*，三端均可直连
+                byte[] bytes = await _http.GetByteArrayAsync(thumbUrl, cts.Token).ConfigureAwait(false);
                 using var ms = new MemoryStream(bytes);
-                var bmp = new Bitmap(ms);
-                await Dispatcher.UIThread.InvokeAsync(() => CoverBitmap = bmp);
+                var bmp = Bitmap.DecodeToWidth(ms, coverWidth, BitmapInterpolationMode.MediumQuality);
+                ms.Position = 0;
+                var bgBmp = Bitmap.DecodeToWidth(ms, 14, BitmapInterpolationMode.MediumQuality);
+                await RunOnUiAsync(() =>
+                {
+                    CoverBitmap = bmp;
+                    BackgroundBitmap = bgBmp;
+                });
                 return;
             }
             catch { await Task.Delay(600); /* 重试一次后仍失败则保持占位 */ }
@@ -79,28 +106,36 @@ public partial class NeteasePlayerViewModel : PageViewModelBase, ISubPageViewMod
     // ── ★ 封面兜底：入参未带封面 URL 时从 song/detail 补取 al.picUrl ──
     private async Task LoadCoverFromDetailAsync(long songId, CancellationToken ct)
     {
-        try
+        foreach (var url in NeteaseApi.SongDetailUrls([songId]))
         {
-            string url = NeteaseApi.SongDetail(new[] { songId });
-            string raw = await _http.GetStringAsync(url, ct);
-            using var doc = JsonDocument.Parse(raw);
-
-            if (!doc.RootElement.TryGetProperty("songs", out var songs) ||
-                songs.ValueKind != JsonValueKind.Array)
-                return;
-
-            foreach (var s in songs.EnumerateArray())
+            if (ct.IsCancellationRequested) return;
+            try
             {
-                string? pic = s.TryGetProperty("al", out var al) ? al.TryGetStr("picUrl") : null;
-                if (!string.IsNullOrEmpty(pic) && !ct.IsCancellationRequested)
+                using var cts2 = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts2.CancelAfter(TimeSpan.FromSeconds(6));
+                string raw = await _http.GetStringAsync(url, cts2.Token);
+                NeteaseApi.ReportMirrorSuccess(url);
+                using var doc = JsonDocument.Parse(raw);
+
+                if (!doc.RootElement.TryGetProperty("songs", out var songs) ||
+                    songs.ValueKind != JsonValueKind.Array)
+                    continue;
+
+                foreach (var s in songs.EnumerateArray())
                 {
-                    await Dispatcher.UIThread.InvokeAsync(() => CoverUrl = pic);
-                    await LoadCoverBitmapAsync(pic);
+                    string? pic = s.TryGetProperty("al", out var al) ? al.TryGetStr("picUrl") : null;
+                    pic = NeteaseApi.NormalizeHttpsUrl(pic);
+                    if (!string.IsNullOrEmpty(pic) && !ct.IsCancellationRequested)
+                    {
+                        await RunOnUiAsync(() => CoverUrl = pic);
+                        await LoadCoverBitmapAsync(pic);
+                        return;
+                    }
+                    break;
                 }
-                break;
             }
+            catch { /* 尝试下一镜像 */ }
         }
-        catch { /* 取不到封面时保持黑胶空盘占位 */ }
     }
 
     [ObservableProperty]
@@ -213,6 +248,7 @@ public partial class NeteasePlayerViewModel : PageViewModelBase, ISubPageViewMod
         Album = album;
         CoverUrl = coverUrl;
         CoverBitmap = null;   // 清除上一首封面，避免短暂显示旧图
+        BackgroundBitmap = null;
 
         IsPlaying = false;
         ProgressValue = 0;
@@ -261,7 +297,7 @@ public partial class NeteasePlayerViewModel : PageViewModelBase, ISubPageViewMod
     }
 
     // ══════════════════════════════════════════════════════════════════════════
-    //  获取播放链接并播放
+    //  获取播放链接并播放（多候选顺序回退试播）
     // ══════════════════════════════════════════════════════════════════════════
     private async Task LoadAndPlayAsync(long id, CancellationToken ct)
     {
@@ -269,60 +305,101 @@ public partial class NeteasePlayerViewModel : PageViewModelBase, ISubPageViewMod
         StatusText = "获取播放链接…";
         try
         {
-            string? url = await GetPlayUrlAsync(id, ct);
-            if (ct.IsCancellationRequested) return;
-
-            if (string.IsNullOrEmpty(url))
-            {
-                StatusText = "无法获取播放链接（版权限制）";
-                return;
-            }
-
-            StatusText = "缓冲中…";
-
             if (Audio == null)
             {
                 StatusText = "音频服务未初始化，请检查平台配置";
                 return;
             }
 
-            await Audio.PlayAsync(url);
-
-            // PlayAsync 返回后回到 UI 线程读取状态
-            await Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                IsPlaying = Audio.IsPlaying;
-                DurationMs = Audio.DurationMs;
-                if (DurationMs > 0)
-                    TotalTimeStr = FormatTime(DurationMs);
-                StatusText = IsPlaying ? "" : "缓冲中，稍候…";
-            });
+            await TryPlayCandidatesAsync(EnumerateCandidatePlayUrlsAsync(id, ct), ct);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            await Dispatcher.UIThread.InvokeAsync(() =>
+            await RunOnUiAsync(() =>
                 StatusText = $"播放失败：{ex.Message}");
         }
         finally
         {
-            await Dispatcher.UIThread.InvokeAsync(() => IsLoading = false);
+            await RunOnUiAsync(() => IsLoading = false);
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════════════
-    //  获取播放 URL — 多策略兜底
-    //  策略1（非Browser）：outer/url HEAD 验证 → 302 到 music.126.net CDN
-    //  策略2：第三方镜像 API
-    //  策略3：直接返回 outer/url，让播放器跟随 302（Browser <audio> 不受CORS限制）
-    // ══════════════════════════════════════════════════════════════════════════
-    private async Task<string?> GetPlayUrlAsync(long id, CancellationToken ct)
+    public async Task<bool> TryPlayCandidatesAsync(
+        IAsyncEnumerable<string> candidates, CancellationToken ct)
     {
-        // ── 策略1：HEAD 验证（Browser 端 C# HttpClient 受 CORS 限制，跳过）────
-        //    ★ 共享工程只编译 net10.0，#if BROWSER 永不生效，必须用运行时判断
+        if (Audio == null) return false;
+
+        var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Exception? lastError = null;
+
+        await foreach (var candidate in candidates.WithCancellation(ct))
+        {
+            if (ct.IsCancellationRequested) return false;
+
+            string normalized = NeteaseApi.NormalizeHttpsUrl(candidate);
+            if (string.IsNullOrWhiteSpace(normalized) || !tried.Add(normalized))
+                continue;
+
+            await RunOnUiAsync(() => StatusText = "缓冲中…");
+
+            try
+            {
+                await Audio.PlayAsync(normalized);
+                if (ct.IsCancellationRequested) return false;
+
+                await RunOnUiAsync(() =>
+                {
+                    IsPlaying = Audio.IsPlaying;
+                    DurationMs = Audio.DurationMs;
+                    if (DurationMs > 0)
+                        TotalTimeStr = FormatTime(DurationMs);
+                    StatusText = IsPlaying ? "" : "缓冲中，稍候…";
+                });
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                if (ct.IsCancellationRequested) throw;
+                lastError = new TimeoutException("缓冲超时");
+            }
+            catch (Exception ex) when (ex.Message.Contains("AUTOPLAY_BLOCKED", StringComparison.OrdinalIgnoreCase))
+            {
+                await RunOnUiAsync(() =>
+                {
+                    IsPlaying = false;
+                    StatusText = "浏览器限制自动播放，请点击播放按钮";
+                });
+                return false;
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+            }
+        }
+
+        if (!ct.IsCancellationRequested)
+        {
+            string hint = lastError != null
+                ? "当前歌曲暂无法播放（版权或网络限制），可切换下一首"
+                : "无法获取播放链接（版权限制）";
+            await RunOnUiAsync(() =>
+            {
+                IsPlaying = false;
+                StatusText = hint;
+            });
+        }
+        return false;
+    }
+
+    private async IAsyncEnumerable<string> EnumerateCandidatePlayUrlsAsync(
+        long id, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        // 非 Browser 平台优先走官方 outer/url HEAD 获取直连 CDN
         if (!OperatingSystem.IsBrowser())
         {
-            string outerUrl = $"https://music.163.com/song/media/outer/url?id={id}.mp3";
+            string outerUrl = NeteaseApi.OuterAudioUrl(id);
+            string? resolved = null;
             try
             {
                 using var req = new HttpRequestMessage(HttpMethod.Head, outerUrl);
@@ -332,42 +409,49 @@ public partial class NeteasePlayerViewModel : PageViewModelBase, ISubPageViewMod
                 string final = resp.RequestMessage?.RequestUri?.ToString() ?? outerUrl;
                 if (resp.IsSuccessStatusCode &&
                     (final.Contains(".mp3") || final.Contains("music.126.net")))
-                    return final;
+                    resolved = NeteaseApi.NormalizeHttpsUrl(final);
             }
             catch { /* 继续下一策略 */ }
+
+            if (!string.IsNullOrEmpty(resolved))
+                yield return resolved;
         }
 
-        // ── 策略2：第三方镜像 API ─────────────────────────────────────────────
-        string[] mirrors =
+        // Browser / 全平台：1) Meting 直链（302 到 https CDN，无额外 JSON 往返）
+        foreach (var metingUrl in NeteaseApi.MetingSongAudioUrls(id))
         {
-            // ★ NeteaseCloudMusicApi 镜像（带 CORS:*，Web 端主链路）；
-            //   旧 vercel/tonzhon 镜像实测已失效（超时/DNS 解析失败），予以替换
-            NeteaseApi.SongUrlMirror(id),
-        };
+            if (ct.IsCancellationRequested) yield break;
+            yield return metingUrl;
+        }
 
-        foreach (var api in mirrors)
+        // 2) Netease 镜像 API 解析直链（v1 标准音质 + 经典接口）
+        foreach (var api in NeteaseApi.SongUrlMirrorEndpoints(id))
         {
-            if (ct.IsCancellationRequested) return null;
+            if (ct.IsCancellationRequested) yield break;
+            string? songUrl = null;
             try
             {
                 using var cts2 = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                cts2.CancelAfter(TimeSpan.FromSeconds(8));
+                cts2.CancelAfter(TimeSpan.FromSeconds(6));
                 string raw = await _http.GetStringAsync(api, cts2.Token);
+                NeteaseApi.ReportMirrorSuccess(api);
                 using var doc = JsonDocument.Parse(raw);
                 var root = doc.RootElement;
                 if (root.TryGetProperty("data", out var data) &&
                     data.ValueKind == JsonValueKind.Array &&
                     data.GetArrayLength() > 0)
                 {
-                    string? songUrl = data[0].TryGetStr("url");
-                    if (!string.IsNullOrEmpty(songUrl)) return songUrl;
+                    songUrl = NeteaseApi.NormalizeHttpsUrl(data[0].TryGetStr("url"));
                 }
             }
             catch { /* 继续下一镜像 */ }
+
+            if (!string.IsNullOrEmpty(songUrl))
+                yield return songUrl;
         }
 
-        // ── 策略3：兜底 outer url，HTML5 Audio <audio src> 可跟随 302 播放 ───
-        return $"https://music.163.com/song/media/outer/url?id={id}.mp3";
+        // 3) 官方外链最终兜底
+        yield return NeteaseApi.OuterAudioUrl(id);
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -400,9 +484,17 @@ public partial class NeteasePlayerViewModel : PageViewModelBase, ISubPageViewMod
             DurationMs = e.DurationMs;
             if (DurationMs > 0 && !_isSeekDragging)   // ★ 拖动中不覆盖滑块/时间
             {
-                ProgressValue = CurrentMs * 100.0 / DurationMs;
-                CurrentTimeStr = FormatTime(CurrentMs);
-                TotalTimeStr = FormatTime(DurationMs);
+                double newProgress = CurrentMs * 100.0 / DurationMs;
+                if (Math.Abs(newProgress - ProgressValue) >= 0.15 || CurrentMs == 0 || CurrentMs >= DurationMs)
+                    ProgressValue = newProgress;
+
+                string curStr = FormatTime(CurrentMs);
+                if (CurrentTimeStr != curStr)
+                    CurrentTimeStr = curStr;
+
+                string totStr = FormatTime(DurationMs);
+                if (TotalTimeStr != totStr)
+                    TotalTimeStr = totStr;
             }
             UpdateLyricHighlight();
             if (Audio != null) IsPlaying = Audio.IsPlaying;
@@ -465,8 +557,10 @@ public partial class NeteasePlayerViewModel : PageViewModelBase, ISubPageViewMod
         else
         {
             Audio.Resume();
-            // ★ 修复：Resume 后读取真实播放状态，而不是盲目设 true
             IsPlaying = Audio.IsPlaying;
+            if (StatusText.Contains("自动播放", StringComparison.Ordinal) ||
+                StatusText.Contains("缓冲", StringComparison.Ordinal))
+                StatusText = "";
         }
     }
 
@@ -542,14 +636,39 @@ public partial class NeteasePlayerViewModel : PageViewModelBase, ISubPageViewMod
         LyricStatus = "歌词加载中…";
         try
         {
-            string url = NeteaseApi.Lyric(id);
-            using var cts2 = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts2.CancelAfter(TimeSpan.FromSeconds(10));
-            string raw = await _http.GetStringAsync(url, cts2.Token);
-            using var doc = JsonDocument.Parse(raw);
             string? lrcText = null;
-            if (doc.RootElement.TryGetProperty("lrc", out var lrc))
-                lrcText = lrc.TryGetStr("lyric");
+            bool fetchedAny = false;
+
+            foreach (var url in NeteaseApi.LyricUrls(id))
+            {
+                if (ct.IsCancellationRequested) return;
+                try
+                {
+                    using var cts2 = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    cts2.CancelAfter(TimeSpan.FromSeconds(8));
+                    string raw = await _http.GetStringAsync(url, cts2.Token);
+                    if (string.IsNullOrWhiteSpace(raw)) continue;
+
+                    fetchedAny = true;
+                    string trimmed = raw.TrimStart();
+                    if (trimmed.StartsWith('{'))
+                    {
+                        using var doc = JsonDocument.Parse(raw);
+                        if (doc.RootElement.TryGetProperty("lrc", out var lrc))
+                            lrcText = lrc.TryGetStr("lyric");
+                    }
+                    else
+                    {
+                        lrcText = raw;
+                    }
+
+                    NeteaseApi.ReportMirrorSuccess(url);
+                    if (!string.IsNullOrWhiteSpace(lrcText))
+                        break;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+                catch { /* 尝试下一歌词源 */ }
+            }
 
             if (!string.IsNullOrWhiteSpace(lrcText))
             {
@@ -557,7 +676,10 @@ public partial class NeteasePlayerViewModel : PageViewModelBase, ISubPageViewMod
                 HasLyric = LyricLines.Count > 0;
                 LyricStatus = HasLyric ? "" : "纯音乐，请欣赏";
             }
-            else LyricStatus = "暂无歌词";
+            else
+            {
+                LyricStatus = fetchedAny ? "暂无歌词" : "歌词加载失败";
+            }
         }
         catch (OperationCanceledException) { }
         catch { LyricStatus = "歌词加载失败"; }
