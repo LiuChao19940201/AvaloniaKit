@@ -110,6 +110,7 @@ public class DeepSeekAiTests
             voice);
 
         Assert.Single(vm.ApiKeys);
+        Assert.Empty(DeepSeekSettingsState.DefaultApiKey);
         Assert.Equal(DeepSeekSettingsState.DefaultApiKey, vm.EditingKeyValue);
         Assert.True(vm.IsAutoSpeakEnabled);
         Assert.True(vm.AvailableVoices.Count >= 3);
@@ -263,6 +264,16 @@ public class DeepSeekAiTests
             new InMemoryLocalDataService(),
             null,
             voice);
+
+        // 未填写 Key 时禁止进入通话并弹出设置抽屉
+        vm.StartVoiceCallCommand.Execute(null);
+        Assert.False(vm.IsVoiceCallActive);
+        Assert.True(vm.IsSettingsDrawerOpen);
+
+        // 手动配置测试用模拟 Key 后即可开启通话
+        vm.EditingKeyValue = "sk-test-voice-call";
+        vm.SaveCurrentApiKeyCommand.Execute(null);
+        vm.IsSettingsDrawerOpen = false;
 
         vm.StartVoiceCallCommand.Execute(null);
         Assert.True(vm.IsVoiceCallActive);

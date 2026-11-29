@@ -58,7 +58,8 @@ public sealed class DeepSeekApiKeyItem
 /// </summary>
 public sealed class DeepSeekSettingsState
 {
-    public const string DefaultApiKey = "sk-2d62f27ab30b4867968776705edca069";
+    /// <summary>切勿硬编码提交真实密钥，留空要求用户在设置抽屉中手动填写</summary>
+    public const string DefaultApiKey = "";
     public const string DefaultKeyId = "default-deepseek";
     public const string DefaultVoiceId = "MSTTS_V110_zhCN_HuihuiM";
 
